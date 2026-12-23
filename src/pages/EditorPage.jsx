@@ -1,0 +1,788 @@
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '@/context/AuthContext'
+import { useDrafts } from '@/context/DraftContext'
+import { Link, useRouter } from '@/context/RouterContext'
+import { useSpeech } from '@/hooks/useSpeech'
+import { Flowchart, Icon, MicButton, Wordmark, frame, kicker, pill, primary, secondary } from '@/components/ui'
+import {
+  DEFAULT_LAYOUT,
+  applySpeechToDoc,
+  buildDocFromSpeech,
+  countWords,
+  defaultColumns,
+  exportJpeg,
+  getDisplayTitle,
+  getDocContentSignature,
+  micLabels,
+  paperThemes,
+  sampleDictation,
+  summarizeDocument,
+} from '@/lib/docUtils'
+
+function SaveStatusBadge({ saveState, saveError, onRetry }) {
+  if (saveState === 'saving') {
+    return (
+      <span role="status" className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-ink">
+        <span className="size-2 rounded-full bg-indigo-ink motion-safe:animate-pulse" aria-hidden="true" />
+        Saving…
+      </span>
+    )
+  }
+  if (saveState === 'error') {
+    return (
+      <span role="alert" className="inline-flex items-center gap-2 text-xs font-bold text-[#803a48]">
+        <span>{saveError || 'Save failed'}</span>
+        <button type="button" onClick={onRetry} className="underline hover:text-ink">
+          Retry
+        </button>
+      </span>
+    )
+  }
+  return (
+    <span role="status" className="inline-flex items-center gap-1.5 text-xs font-bold text-muted motion-safe:animate-pop-in">
+      <span className="size-2 rounded-full bg-indigo-ink/70" aria-hidden="true" />
+      Saved
+    </span>
+  )
+}
+
+export function EditorPage({ draftId }) {
+  const { user } = useAuth()
+  const {
+    isReady,
+    saveState,
+    saveError,
+    retrySave,
+    flushPendingSaves,
+    getDraftById,
+    getDraftHistoryMeta,
+    updateDraftContent,
+    updateDraftLayout,
+    updateDraftSummary,
+    moveDraftHistory,
+  } = useDrafts()
+  const { navigate } = useRouter()
+
+  const draft = getDraftById(draftId)
+  const historyMeta = getDraftHistoryMeta(draftId)
+
+  const [exportOpen, setExportOpen] = useState(false)
+  const [newStep, setNewStep] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [sampleNotice, setSampleNotice] = useState('')
+  const exportButton = useRef(null)
+
+  const preferredLang = user?.preferences?.transcriptionLanguage || 'en-US'
+
+  const speech = useSpeech((text) => {
+    updateDraftContent(draftId, (prev) => applySpeechToDoc(prev, text))
+  }, preferredLang)
+
+  useEffect(() => {
+    setExportOpen(false)
+    setNewStep('')
+    setCopied(false)
+    setSampleNotice('')
+  }, [draftId])
+
+  useEffect(() => {
+    return () => {
+      flushPendingSaves()
+    }
+  }, [flushPendingSaves])
+
+  if (!isReady) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-paper px-4 text-ink">
+        <p role="status" className="text-sm font-bold tracking-[.12em] text-indigo-ink uppercase">
+          Opening document…
+        </p>
+      </div>
+    )
+  }
+
+  if (!draft) {
+    return (
+      <div className="min-h-screen bg-[radial-gradient(ellipse_at_50%_0%,#e5def0,transparent_60%)]">
+        <header className="border-b border-rule bg-sheet">
+          <div className={`${frame} flex items-center justify-between gap-4 py-3`}>
+            <Wordmark to="/workspace" />
+            <Link to="/workspace" className={secondary}>
+              <Icon name="arrowLeft" size={15} /> Return to Workspace
+            </Link>
+          </div>
+        </header>
+        <main className={`${frame} py-16`}>
+          <div className="mx-auto max-w-md rounded-2xl border border-rule bg-sheet p-8 text-center shadow-[0_6px_0_#302d6214]">
+            <div className="mx-auto grid size-12 place-items-center rounded-full bg-[#f5dce0] text-[#803a48]">
+              <Icon name="alert" size={24} />
+            </div>
+            <h1 className="mt-4 font-type text-2xl text-ink">Document not found</h1>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              This draft may have been deleted or belongs to a different mock account in this browser.
+            </p>
+            <Link to="/workspace" className={`${primary} mt-6`}>
+              <Icon name="arrowLeft" size={16} /> Return to Workspace
+            </Link>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  const theme = draft.layout && paperThemes[draft.layout] ? draft.layout : DEFAULT_LAYOUT
+  const paper = {
+    title: draft.title || '',
+    intro: draft.intro || '',
+    notes: draft.notes || '',
+    flow: draft.flow || [],
+    columns: draft.columns || defaultColumns,
+    rows: draft.rows || [],
+  }
+
+  const currentSignature = getDocContentSignature(paper)
+  const storedSummary = draft.summary?.data ? draft.summary : { signature: currentSignature, data: summarizeDocument(paper) }
+  const summaryStale = storedSummary.signature !== currentSignature
+  const wordCount = countWords(`${paper.title} ${paper.intro} ${paper.notes}`)
+
+  const edit = (field, value) => updateDraftContent(draftId, (prev) => ({ ...prev, [field]: value }))
+
+  function handleBackToWorkspace() {
+    flushPendingSaves()
+    navigate('/workspace')
+  }
+
+  function updateFlowStep(idx, value) {
+    updateDraftContent(draftId, (prev) => {
+      const flow = [...(prev.flow || [])]
+      flow[idx] = value
+      return { ...prev, flow }
+    })
+  }
+
+  function addFlowStep() {
+    const label = newStep.trim()
+    if (!label) return
+    updateDraftContent(draftId, (prev) => ({ ...prev, flow: [...(prev.flow || []), label] }))
+    setNewStep('')
+  }
+
+  function removeFlowStep(idx) {
+    updateDraftContent(draftId, (prev) => ({ ...prev, flow: (prev.flow || []).filter((_, i) => i !== idx) }))
+  }
+
+  function moveFlowStep(idx, delta) {
+    updateDraftContent(draftId, (prev) => {
+      const list = [...(prev.flow || [])]
+      const target = idx + delta
+      if (target < 0 || target >= list.length) return prev
+      const temp = list[idx]
+      list[idx] = list[target]
+      list[target] = temp
+      return { ...prev, flow: list }
+    })
+  }
+
+  function updateColumn(colIdx, value) {
+    updateDraftContent(draftId, (prev) => {
+      const cols = prev.columns ? [...prev.columns] : [...defaultColumns]
+      cols[colIdx] = value
+      return { ...prev, columns: cols }
+    })
+  }
+
+  function updateRow(idx, col, value) {
+    updateDraftContent(draftId, (prev) => {
+      const rows = (prev.rows || []).map((r, i) => (i === idx ? r.map((cell, c) => (c === col ? value : cell)) : r))
+      return { ...prev, rows }
+    })
+  }
+
+  function addRow() {
+    updateDraftContent(draftId, (prev) => {
+      const existing = prev.rows || []
+      return {
+        ...prev,
+        rows: [...existing, [String(existing.length + 1).padStart(2, '0'), 'New item', 'Planned']],
+      }
+    })
+  }
+
+  function removeRow(idx) {
+    updateDraftContent(draftId, (prev) => ({
+      ...prev,
+      rows: (prev.rows || [])
+        .filter((_, i) => i !== idx)
+        .map((r, i) => [String(i + 1).padStart(2, '0'), r[1], r[2]]),
+    }))
+  }
+
+  function runSampleDictation() {
+    const parsed = buildDocFromSpeech(sampleDictation)
+    speech.setTranscriptText(sampleDictation)
+    updateDraftContent(draftId, () => ({
+      ...parsed,
+      flow: [...parsed.flow],
+      columns: parsed.columns ? [...parsed.columns] : [...defaultColumns],
+      rows: parsed.rows.map((r) => [...r]),
+    }))
+    updateDraftSummary(draftId, {
+      signature: getDocContentSignature(parsed),
+      data: summarizeDocument(parsed),
+    })
+    setCopied(false)
+    setSampleNotice('Sample dictation applied to this draft. Edit anything or press Undo.')
+  }
+
+  function runSummary() {
+    updateDraftSummary(draftId, {
+      signature: currentSignature,
+      data: summarizeDocument(paper),
+    })
+    setCopied(false)
+    document.getElementById('summary-panel')?.focus()
+  }
+
+  async function copySummary() {
+    const { tldr, takeaways, keywords } = storedSummary.data
+    const lines = [
+      `${getDisplayTitle(paper.title)} — Summary`,
+      '',
+      tldr,
+      ...(takeaways.length ? ['', ...takeaways.map((t) => `- ${t}`)] : []),
+      ...(keywords?.length ? ['', `Key terms: ${keywords.join(', ')}`] : []),
+    ]
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_50%_0%,#e5def0,transparent_60%)] print:bg-none">
+      <header data-no-print className="sticky top-0 z-20 border-b border-rule bg-sheet/95 backdrop-blur-md">
+        <div className={`${frame} flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3`}>
+          <div className="flex items-center gap-3">
+            <Wordmark to="/workspace" />
+            <span className="hidden h-5 w-px bg-rule sm:inline-block" aria-hidden="true" />
+            <div className="hidden sm:block">
+              <SaveStatusBadge saveState={saveState} saveError={saveError} onRetry={retrySave} />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={handleBackToWorkspace} className={secondary}>
+              <Icon name="arrowLeft" size={15} />
+              <span>Workspace</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main key={draftId} className={`${frame} py-5 sm:py-8 motion-safe:animate-page-enter`}>
+        <div className="mb-3 sm:hidden" data-no-print>
+          <SaveStatusBadge saveState={saveState} saveError={saveError} onRetry={retrySave} />
+        </div>
+
+        <div
+          data-no-print
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-sheet p-3 motion-safe:animate-arrive"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={`${secondary} !px-3 disabled:cursor-not-allowed disabled:text-muted`}
+              aria-label="Undo edit"
+              disabled={!historyMeta.canUndo}
+              onClick={() => moveDraftHistory(draftId, -1)}
+            >
+              <Icon name="undo" />
+            </button>
+            <button
+              type="button"
+              className={`${secondary} !px-3 disabled:cursor-not-allowed disabled:text-muted`}
+              aria-label="Redo edit"
+              disabled={!historyMeta.canRedo}
+              onClick={() => moveDraftHistory(draftId, 1)}
+            >
+              <Icon name="redo" />
+            </button>
+            <label className="sr-only" htmlFor="paper-layout">
+              Paper layout
+            </label>
+            <select
+              className="min-h-11 rounded-full border border-rule bg-paper px-3 text-sm"
+              id="paper-layout"
+              value={theme}
+              onChange={(e) => updateDraftLayout(draftId, e.target.value)}
+            >
+              {Object.keys(paperThemes).map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 lg:hidden">
+              <MicButton state={speech.state} onClick={speech.toggle} />
+              <a
+                href="#live-transcript"
+                onClick={(event) => {
+                  event.preventDefault()
+                  document.getElementById('live-transcript')?.focus()
+                }}
+                className="inline-flex min-h-11 items-center text-sm font-bold text-indigo-ink underline"
+              >
+                Mic
+              </a>
+            </div>
+            <button type="button" className={secondary} onClick={runSummary}>
+              <Icon name="spark" size={16} /> Summarize
+            </button>
+            <div
+              className="relative"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && exportOpen) {
+                  setExportOpen(false)
+                  exportButton.current?.focus()
+                }
+              }}
+            >
+              <button
+                ref={exportButton}
+                type="button"
+                className={primary}
+                onClick={() => setExportOpen(!exportOpen)}
+                aria-expanded={exportOpen}
+                aria-controls="export-options"
+              >
+                <Icon name="download" size={17} /> Export
+              </button>
+              {exportOpen && (
+                <div
+                  id="export-options"
+                  className="absolute right-0 z-30 mt-2 grid w-44 rounded-xl border border-rule bg-sheet p-1 shadow-lg motion-safe:animate-slide-down"
+                >
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-lg px-3 text-left transition-colors hover:bg-wash"
+                    onClick={() => {
+                      setExportOpen(false)
+                      exportButton.current?.focus()
+                      window.print()
+                    }}
+                  >
+                    PDF (print)
+                  </button>
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-lg px-3 text-left transition-colors hover:bg-wash"
+                    onClick={() => {
+                      exportJpeg(paper, theme)
+                      setExportOpen(false)
+                      exportButton.current?.focus()
+                    }}
+                  >
+                    JPEG image
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <article
+            data-manuscript
+            className={`min-w-0 rounded-2xl border border-rule p-5 shadow-[0_5px_0_#302d621a,0_12px_28px_#302d6218] transition-colors duration-300 motion-safe:animate-arrive sm:p-10 lg:p-12 ${paperThemes[theme]}`}
+            style={{ animationDelay: '70ms' }}
+          >
+            <p className={`${kicker} border-b border-rule pb-3`}>Steno / {theme}</p>
+
+            <label htmlFor="draft-title" className="sr-only print:hidden">
+              Document title
+            </label>
+            <textarea
+              rows={1}
+              id="draft-title"
+              value={paper.title}
+              placeholder="Untitled Draft"
+              onChange={(e) => edit('title', e.target.value)}
+              className={`mt-6 block w-full resize-none rounded-sm bg-transparent text-[clamp(2rem,5vw,3.4rem)] leading-tight tracking-[-.05em] placeholder:text-muted/50 [field-sizing:content] print:hidden ${theme === 'Typewriter' ? 'font-ui font-bold' : 'font-type'}`}
+            />
+            <h1 className="mt-6 hidden break-words font-type text-4xl print:block">
+              {getDisplayTitle(paper.title)}
+            </h1>
+
+            <label htmlFor="draft-intro" className="sr-only print:hidden">
+              Document subtitle or introduction
+            </label>
+            <textarea
+              id="draft-intro"
+              value={paper.intro}
+              placeholder="Optional subtitle or summary line…"
+              onChange={(e) => edit('intro', e.target.value)}
+              className="mt-2 block min-h-10 w-full resize-none bg-transparent leading-7 text-muted placeholder:text-muted/60 [field-sizing:content] print:hidden"
+            />
+            {paper.intro && (
+              <p className="mt-2 hidden break-words whitespace-pre-wrap text-muted print:block">{paper.intro}</p>
+            )}
+
+            <label htmlFor="draft-notes" className="sr-only print:hidden">
+              Document content
+            </label>
+            <textarea
+              id="draft-notes"
+              value={paper.notes}
+              placeholder="Start typing or press Dictate to speak onto paper…"
+              onChange={(e) => edit('notes', e.target.value)}
+              className="mt-6 block min-h-40 w-full resize-y bg-transparent leading-7 text-ink placeholder:text-muted/60 [field-sizing:content] print:hidden"
+            />
+            {paper.notes && (
+              <p className="mt-6 hidden break-words whitespace-pre-wrap print:block">{paper.notes}</p>
+            )}
+
+            <section
+              className={`mt-8 border-t border-dashed border-rule pt-6 ${paper.flow.length === 0 ? 'print:hidden' : ''}`}
+              aria-labelledby="flowchart-heading"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="flowchart-heading" className="flex items-center gap-2 font-type text-xl sm:text-2xl">
+                  <Icon name="flow" size={19} /> Process flowchart
+                </h2>
+                {paper.flow.length > 0 && (
+                  <span className="text-xs font-bold tracking-[.1em] text-muted uppercase print:hidden">
+                    {paper.flow.length} {paper.flow.length === 1 ? 'step' : 'steps'}
+                  </span>
+                )}
+              </div>
+              {paper.flow.length > 0 && (
+                <div className="rounded-xl border border-rule bg-paper/75 p-4">
+                  <Flowchart steps={paper.flow} />
+                </div>
+              )}
+              <div data-no-print className="mt-3 space-y-2 print:hidden">
+                {paper.flow.length > 0 && (
+                  <ul className="grid gap-1.5 sm:grid-cols-2">
+                    {paper.flow.map((label, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-center gap-1.5 rounded-lg border border-rule bg-sheet px-2 py-1 transition-shadow duration-200 hover:shadow-sm motion-safe:animate-arrive"
+                      >
+                        <span className="w-6 shrink-0 text-xs font-bold text-indigo-ink">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <input
+                          type="text"
+                          aria-label={`Flowchart step ${idx + 1}`}
+                          value={label}
+                          onChange={(e) => updateFlowStep(idx, e.target.value)}
+                          className="min-w-0 flex-1 bg-transparent py-1 text-sm"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Move step ${idx + 1} earlier`}
+                          disabled={idx === 0}
+                          onClick={() => moveFlowStep(idx, -1)}
+                          className="grid size-7 place-items-center rounded text-muted hover:bg-wash hover:text-ink disabled:opacity-30"
+                        >
+                          <Icon name="chevronLeft" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Move step ${idx + 1} later`}
+                          disabled={idx === paper.flow.length - 1}
+                          onClick={() => moveFlowStep(idx, 1)}
+                          className="grid size-7 place-items-center rounded text-muted hover:bg-wash hover:text-ink disabled:opacity-30"
+                        >
+                          <Icon name="chevronRight" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Remove step ${idx + 1}`}
+                          onClick={() => removeFlowStep(idx)}
+                          className="grid size-7 place-items-center rounded text-muted hover:bg-[#f5dce0] hover:text-[#803a48]"
+                        >
+                          <Icon name="trash" size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form
+                  className="flex flex-wrap gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    addFlowStep()
+                  }}
+                >
+                  <label htmlFor="new-flow-step" className="sr-only">
+                    Add flowchart step
+                  </label>
+                  <input
+                    id="new-flow-step"
+                    type="text"
+                    value={newStep}
+                    onChange={(e) => setNewStep(e.target.value)}
+                    placeholder="Optional: add a flowchart step…"
+                    className="min-h-10 min-w-0 flex-1 rounded-full border border-rule bg-sheet px-4 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className={`${secondary} !min-h-10 !px-4`}
+                    disabled={!newStep.trim()}
+                  >
+                    <Icon name="plus" size={15} /> Add step
+                  </button>
+                </form>
+              </div>
+            </section>
+
+            <section
+              className={`mt-8 border-t border-dashed border-rule pt-6 ${paper.rows.length === 0 ? 'print:hidden' : ''}`}
+              aria-labelledby="table-heading"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="table-heading" className="flex items-center gap-2 font-type text-xl sm:text-2xl">
+                  <Icon name="table" size={19} /> Document table
+                </h2>
+                <button
+                  type="button"
+                  data-no-print
+                  onClick={addRow}
+                  className={`${secondary} !min-h-9 !px-3 !py-1 text-xs print:hidden`}
+                >
+                  <Icon name="plus" size={14} /> Add row
+                </button>
+              </div>
+              {paper.rows.length > 0 && (
+                <div className="overflow-x-auto rounded-xl border border-rule">
+                  <table className="w-full min-w-[300px] border-collapse text-left text-sm">
+                    <thead className="bg-wash text-indigo-ink">
+                      <tr>
+                        {(paper.columns || defaultColumns).map((col, colIdx) => (
+                          <th
+                            key={colIdx}
+                            scope="col"
+                            className={colIdx === 0 ? 'w-[14%] p-1.5' : colIdx === 1 ? 'w-[48%] p-1.5' : 'p-1.5'}
+                          >
+                            <input
+                              type="text"
+                              aria-label={`Column ${colIdx + 1} heading`}
+                              value={col}
+                              onChange={(e) => updateColumn(colIdx, e.target.value)}
+                              className="w-full rounded bg-transparent px-1.5 py-1 font-bold text-indigo-ink print:hidden"
+                            />
+                            <span className="hidden px-1.5 py-1 print:inline">{col}</span>
+                          </th>
+                        ))}
+                        <th scope="col" className="w-10 p-2 print:hidden">
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paper.rows.map(([num, name, status], idx) => {
+                        const cols = paper.columns || defaultColumns
+                        return (
+                          <tr key={idx} className="border-t border-rule bg-sheet/60 transition-colors hover:bg-wash/30 motion-safe:animate-arrive">
+                            <td className="p-2.5 text-muted">{num}</td>
+                            <td className="p-1.5">
+                              <input
+                                type="text"
+                                aria-label={`Row ${idx + 1} ${cols[1]}`}
+                                value={name}
+                                onChange={(e) => updateRow(idx, 1, e.target.value)}
+                                className="w-full rounded bg-transparent px-1.5 py-1 print:hidden"
+                              />
+                              <span className="hidden px-1.5 py-1 print:inline">{name}</span>
+                            </td>
+                            <td className="p-1.5">
+                              <input
+                                type="text"
+                                aria-label={`Row ${idx + 1} ${cols[2]}`}
+                                value={status}
+                                onChange={(e) => updateRow(idx, 2, e.target.value)}
+                                className="w-full rounded bg-transparent px-1.5 py-1 text-muted print:hidden"
+                              />
+                              <span className="hidden px-1.5 py-1 text-muted print:inline">{status}</span>
+                            </td>
+                            <td className="p-1 text-center print:hidden">
+                              <button
+                                type="button"
+                                aria-label={`Remove row ${idx + 1}`}
+                                onClick={() => removeRow(idx)}
+                                className="grid size-8 place-items-center rounded text-muted hover:bg-[#f5dce0] hover:text-[#803a48]"
+                              >
+                                <Icon name="trash" size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </article>
+
+          <aside
+            data-no-print
+            className="grid gap-4 motion-safe:animate-arrive"
+            style={{ animationDelay: '130ms' }}
+            aria-label="Dictation and summary tools"
+          >
+            <section
+              id="live-transcript"
+              tabIndex={-1}
+              aria-label="Live dictation"
+              className="rounded-2xl border border-rule bg-ink p-5 text-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-ink"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className={`${kicker} !text-[#ccc7ff]`}>Live dictation</p>
+                {speech.transcript && speech.state === 'idle' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      speech.clear()
+                      setSampleNotice('')
+                    }}
+                    className="text-xs font-bold text-[#ccc7ff] underline hover:text-sheet"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="mt-4 flex items-center gap-3">
+                <MicButton state={speech.state} onClick={speech.toggle} />
+                <div>
+                  <span role="status" className="block text-sm font-bold">
+                    {micLabels[speech.state]}
+                  </span>
+                  <span className="text-[11px] text-[#ccc7ff]">{preferredLang}</span>
+                </div>
+              </div>
+              <p aria-live="polite" className="my-4 break-words text-sm leading-relaxed text-[#e0d9cb]">
+                {speech.live ||
+                  speech.transcript ||
+                  'Speak naturally to append notes straight to your paper sheet. You can also say “Title this …”, “Flowchart from A to B to C”, or “Table with columns No., Task, and Status: …”.'}
+              </p>
+              {['error', 'denied'].includes(speech.state) && (
+                <p className="mb-4 text-sm text-[#e0d9cb]">
+                  {speech.state === 'denied'
+                    ? 'Allow microphone access in desktop Chrome or your phone browser.'
+                    : 'Live recognition isn’t available right now.'}{' '}
+                  You can still type directly or try sample dictation.
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={speech.state === 'listening' || speech.state === 'processing'}
+                className={`${pill} border-[#aaa395] text-sheet hover:bg-[#47443d] disabled:cursor-not-allowed`}
+                onClick={runSampleDictation}
+              >
+                <Icon name="play" size={15} /> Sample dictation
+              </button>
+              {sampleNotice && (
+                <p role="status" className="mt-3 text-xs leading-relaxed text-[#ccc7ff]">
+                  {sampleNotice}
+                </p>
+              )}
+            </section>
+
+            <section
+              id="summary-panel"
+              tabIndex={-1}
+              aria-label="Document summary"
+              className="rounded-2xl border border-rule bg-sheet p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-ink"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className={`${kicker} flex items-center gap-2`}>
+                  <Icon name="spark" size={17} /> Summary
+                </p>
+                {summaryStale ? (
+                  <span className="rounded-full bg-apricot px-2 py-0.5 text-[11px] font-bold text-ink">
+                    Outdated
+                  </span>
+                ) : (
+                  storedSummary.data.reductionPct > 0 && (
+                    <span className="rounded-full bg-wash px-2 py-0.5 text-[11px] font-bold text-indigo-ink">
+                      {storedSummary.data.reductionPct}% shorter
+                    </span>
+                  )
+                )}
+              </div>
+              <p
+                key={storedSummary.signature}
+                className="mt-3 break-words rounded-xl border border-[#b9b1ce] bg-wash/55 p-3 text-sm leading-relaxed text-ink motion-safe:animate-pop-in"
+              >
+                {storedSummary.data.tldr}
+              </p>
+              {storedSummary.data.reductionPct > 0 && (
+                <p className="mt-2 text-[11px] font-bold tracking-[.06em] text-muted uppercase">
+                  {storedSummary.data.fullWords} → {storedSummary.data.summaryWords} words
+                </p>
+              )}
+              {storedSummary.data.takeaways.length > 0 && (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-[11px] font-bold tracking-[.12em] text-indigo-ink uppercase">Key points</p>
+                  <ul className="space-y-1.5 text-xs leading-relaxed text-muted">
+                    {storedSummary.data.takeaways.map((point, idx) => (
+                      <li key={`${point}-${idx}`} className="flex items-start gap-2">
+                        <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-indigo-ink" aria-hidden="true" />
+                        <span className="break-words">{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {storedSummary.data.keywords?.length > 0 && (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-[11px] font-bold tracking-[.12em] text-indigo-ink uppercase">Key terms</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {storedSummary.data.keywords.map((term) => (
+                      <span
+                        key={term}
+                        className="rounded-full border border-rule bg-paper px-2 py-0.5 text-[11px] font-bold text-ink"
+                      >
+                        {term}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={runSummary}
+                  className={`${summaryStale ? primary : secondary} !min-h-10 !px-4 text-xs`}
+                >
+                  <Icon name="spark" size={14} /> {summaryStale ? 'Refresh summary' : 'Re-summarize'}
+                </button>
+                <button
+                  type="button"
+                  onClick={copySummary}
+                  className={`${secondary} !min-h-10 !px-3.5 text-xs`}
+                >
+                  <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <p className="mt-4 border-t border-rule pt-3 text-xs font-bold text-ink">
+                {wordCount} words · {paper.flow.length} flow steps · {paper.rows.length} rows
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Saved locally to this browser under your simulated account.
+              </p>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+  )
+}
