@@ -72,8 +72,19 @@ export function Footer() {
             </div>
 
             <div>
-              <h3 className="text-xs font-bold tracking-[.14em] text-indigo-ink uppercase">Information</h3>
+              <h3 className="text-xs font-bold tracking-[.14em] text-indigo-ink uppercase">Contact &amp; Info</h3>
               <ul className="mt-3 space-y-2 text-sm text-muted">
+                <li>
+                  <a href="/#creators" className="transition-colors hover:text-indigo-ink hover:underline underline-offset-4">
+                    Creators (Khushi &amp; Anshika)
+                  </a>
+                </li>
+                <li>
+                  <span className="inline-flex flex-col text-xs leading-snug">
+                    <span className="font-bold text-ink">Email</span>
+                    <span className="break-all select-all text-indigo-ink">steno3541@steno0104@gmail.com</span>
+                  </span>
+                </li>
                 <li>
                   <button
                     type="button"
@@ -110,7 +121,13 @@ export function Footer() {
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-5 text-xs text-muted">
             <p>steno. · Best on desktop Chrome &amp; responsive on mobile.</p>
-            <p>Local browser storage prototype</p>
+            <p>
+              Created by{' '}
+              <a href="/#creators" className="font-bold text-indigo-ink hover:underline">
+                Khushi &amp; Anshika
+              </a>{' '}
+              · 3rd Year, IGDTUW
+            </p>
           </div>
         </div>
       </footer>

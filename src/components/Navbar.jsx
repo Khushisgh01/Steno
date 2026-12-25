@@ -20,6 +20,7 @@ export function Navbar({ variant = 'landing' }) {
     ['/#summary', 'Summary'],
     ['/#walkthrough', 'Features'],
     ['/#faq', 'FAQ'],
+    ['/#creators', 'Creators'],
   ]
 
   useEffect(() => {
