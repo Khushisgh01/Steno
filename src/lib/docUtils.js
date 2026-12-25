@@ -1,14 +1,8 @@
+import { DEFAULT_LAYOUT, getPaperLayout, paperThemes } from '@/lib/paperLayouts'
+
+export { DEFAULT_LAYOUT, paperThemes }
+
 export const defaultColumns = ['No.', 'Section', 'Status']
-
-export const DEFAULT_LAYOUT = 'Plain paper'
-
-export const paperThemes = {
-  'Plain paper': 'bg-sheet',
-  Cream: 'bg-[#f8f3e6]',
-  'Ruled notebook':
-    'bg-[#fffaf0] bg-[repeating-linear-gradient(transparent_0px,transparent_27px,#d7d5e5_27px,#d7d5e5_28px)]',
-  Typewriter: 'bg-[#f2ecde] font-ui tracking-[.03em]',
-}
 
 export const transcriptionLanguages = [
   { code: 'en-US', label: 'English (US)' },
@@ -105,8 +99,10 @@ export const sampleTemplates = [
 
 export const micLabels = {
   idle: 'MIC READY',
+  requesting: 'REQUESTING MIC…',
   listening: 'LISTENING…',
   processing: 'PROCESSING…',
+  success: 'CAPTURED',
   error: 'SPEECH UNAVAILABLE',
   denied: 'MIC ACCESS DENIED',
 }
@@ -502,9 +498,13 @@ export function exportJpeg(paper, theme = DEFAULT_LAYOUT) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) return
+
+  const layout = getPaperLayout(theme)
+  const exp = layout.export
   const width = 1000
-  const marginX = 80
-  const contentW = width - marginX * 2
+  const marginX = exp.marginX
+  const rightMargin = 80
+  const contentW = width - marginX - rightMargin
 
   function wrap(value, font, maxW = contentW) {
     ctx.font = font
@@ -527,139 +527,206 @@ export function exportJpeg(paper, theme = DEFAULT_LAYOUT) {
     })
   }
 
-  const title = wrap(getDisplayTitle(paper.title), 'bold 52px monospace')
-  const intro = paper.intro ? wrap(paper.intro, '24px monospace') : []
-  const notes = paper.notes ? wrap(paper.notes, '22px monospace') : []
+  const title = wrap(getDisplayTitle(paper.title), exp.titleFont)
+  const intro = paper.intro ? wrap(paper.intro, exp.introFont) : []
+  const notes = paper.notes ? wrap(paper.notes, exp.bodyFont) : []
   const flow = paper.flow || []
   const rows = paper.rows || []
 
   const perRow = 4
-  const flowGap = 36
+  const flowGap = 32
   const boxW = Math.floor((contentW - flowGap * (perRow - 1)) / perRow)
   const boxH = 74
   const flowRowsCount = flow.length > 0 ? Math.ceil(flow.length / perRow) : 0
-  const flowHeight = flowRowsCount > 0 ? 64 + flowRowsCount * boxH + (flowRowsCount - 1) * 44 : 0
-  const tableHeight = rows.length > 0 ? 110 + rows.length * 48 : 0
-  const notesHeight = notes.length > 0 ? 70 + notes.length * 34 : 0
+  const flowHeight = flowRowsCount > 0 ? 84 + flowRowsCount * boxH + (flowRowsCount - 1) * 40 : 0
+  const tableHeight = rows.length > 0 ? 124 + rows.length * 48 : 0
+  const introHeight = intro.length > 0 ? 16 + intro.length * exp.introStep : 0
+  const notesHeight = notes.length > 0 ? exp.paragraphGap + notes.length * exp.bodyStep : 0
 
   canvas.width = width
   canvas.height =
-    260 + title.length * 64 + intro.length * 36 + notesHeight + flowHeight + tableHeight + 110
+    190 + title.length * exp.titleStep + introHeight + notesHeight + flowHeight + tableHeight + 110
 
-  ctx.fillStyle =
-    theme === 'Typewriter' ? '#f2ecde' : theme === 'Cream' ? '#f8f3e6' : '#fffcf3'
+  // Paper background
+  ctx.fillStyle = exp.bg
   ctx.fillRect(0, 0, width, canvas.height)
-  if (theme === 'Ruled notebook') {
-    ctx.fillStyle = '#ded9e8'
-    for (let y = 28; y < canvas.height; y += 28) ctx.fillRect(0, y, width, 1)
+
+  // Notebook left margin line (outside primary text column)
+  if (exp.hasMarginLine && exp.marginLineX) {
+    ctx.fillStyle = exp.marginLineColor
+    ctx.fillRect(exp.marginLineX, 0, 2, canvas.height)
   }
 
   let top = 84
-  function print(lines, font, step, color = '#22211f') {
+
+  function drawRuleBelow(baselineY, stepOffset = 10) {
+    if (!exp.hasRuledLines || !exp.ruleColor) return
+    ctx.fillStyle = exp.ruleColor
+    ctx.fillRect(0, baselineY + stepOffset, width, 1)
+    // Keep the vertical margin rule crisp on top of horizontal rules
+    if (exp.hasMarginLine && exp.marginLineX) {
+      ctx.fillStyle = exp.marginLineColor
+      ctx.fillRect(exp.marginLineX, baselineY + stepOffset, 2, 1)
+    }
+  }
+
+  function print(lines, font, step, color = exp.ink, ruleBelow = false, ruleOffset = 10) {
     ctx.font = font
     ctx.fillStyle = color
     for (const line of lines) {
       ctx.fillText(line, marginX, top, contentW)
+      if (ruleBelow) {
+        drawRuleBelow(top, ruleOffset)
+        ctx.fillStyle = color
+      }
       top += step
     }
   }
 
-  print(['STENO / PAPER DOCUMENT'], 'bold 18px monospace', 48, '#302d62')
-  ctx.fillStyle = '#c9bfac'
-  ctx.fillRect(marginX, top - 24, contentW, 2)
-  top += 20
+  // Header kicker
+  ctx.font = 'bold 16px "Courier New", monospace'
+  ctx.fillStyle = exp.accent
+  ctx.fillText(`STENO / ${layout.name.toUpperCase()}`, marginX, top)
+  top += 18
+  ctx.fillStyle = exp.rule
+  ctx.fillRect(marginX, top, contentW, layout.headerStyle === 'ornate' ? 2 : 1.5)
+  if (layout.headerStyle === 'double') {
+    ctx.fillRect(marginX, top + 5, contentW, 1)
+  }
+  top += exp.titleStep + 8
 
-  print(title, 'bold 52px monospace', 64)
-  if (intro.length && intro[0]) print(intro, '24px monospace', 36, '#59534b')
+  // Title (with baseline-aligned rule if notebook)
+  print(title, exp.titleFont, exp.titleStep, exp.ink, exp.hasRuledLines, 14)
 
-  if (notes.length > 0) {
-    top += 34
-    print(notes, '22px monospace', 34)
+  // Intro
+  if (intro.length > 0) {
+    top += 8
+    print(intro, exp.introFont, exp.introStep, exp.muted, exp.hasRuledLines, 10)
   }
 
+  // Notes body
+  if (notes.length > 0) {
+    top += exp.paragraphGap - 6
+    print(notes, exp.bodyFont, exp.bodyStep, exp.ink, exp.hasRuledLines, 10)
+  }
+
+  // Flowchart block (solid card background suppresses ruled lines inside block)
   if (flow.length > 0) {
     top += 34
-    print(['Process flowchart'], 'bold 30px monospace', 48, '#302d62')
+    const blockStartY = top - 28
+    const innerPad = 22
+    const innerW = contentW - innerPad * 2
+    const innerBoxW = Math.floor((innerW - flowGap * (perRow - 1)) / perRow)
+    const blockH = 74 + flowRowsCount * boxH + (flowRowsCount - 1) * 40 + innerPad
+
+    ctx.fillStyle = layout.blockBg
+    ctx.strokeStyle = layout.blockBorder
+    ctx.lineWidth = 1.5
+    drawRoundedRect(ctx, marginX, blockStartY, contentW, blockH, 16)
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.font = 'bold 20px "Courier New", monospace'
+    ctx.fillStyle = exp.accent
+    ctx.fillText('Process flowchart', marginX + innerPad, top + 8)
+    const flowTop = top + 34
+
     for (let i = 0; i < flow.length; i++) {
       const r = Math.floor(i / perRow)
       const c = i % perRow
-      const x = marginX + c * (boxW + flowGap)
-      const y = top + r * (boxH + 44)
+      const x = marginX + innerPad + c * (innerBoxW + flowGap)
+      const y = flowTop + r * (boxH + 40)
       const isFirst = i === 0
       const isLast = i === flow.length - 1
 
       ctx.fillStyle = isFirst ? '#302d62' : isLast ? '#f3d4bd' : '#e5def0'
       ctx.strokeStyle = isFirst ? '#302d62' : '#8a7fa1'
-      ctx.lineWidth = 2
-      drawRoundedRect(ctx, x, y, boxW, boxH, 14)
+      ctx.lineWidth = 1.5
+      drawRoundedRect(ctx, x, y, innerBoxW, boxH, 12)
       ctx.fill()
       ctx.stroke()
 
       ctx.fillStyle = isFirst ? '#fffaf0' : '#23211f'
-      ctx.font = 'bold 15px monospace'
-      ctx.fillText(`0${i + 1}`, x + 14, y + 26)
-      ctx.font = 'bold 18px monospace'
-      ctx.fillText((flow[i] || '').slice(0, 16), x + 14, y + 52, boxW - 28)
+      ctx.font = 'bold 13px "Courier New", monospace'
+      ctx.fillText(`0${i + 1}`, x + 12, y + 25)
+      ctx.font = 'bold 16px "Courier New", monospace'
+      ctx.fillText((flow[i] || '').slice(0, 15), x + 12, y + 51, innerBoxW - 24)
 
       if (!isLast && c < perRow - 1) {
-        const ax1 = x + boxW + 6
-        const ax2 = x + boxW + flowGap - 6
+        const ax1 = x + innerBoxW + 5
+        const ax2 = x + innerBoxW + flowGap - 5
         const ay = y + boxH / 2
         ctx.strokeStyle = '#302d62'
-        ctx.lineWidth = 2.5
+        ctx.lineWidth = 2
         ctx.beginPath()
         ctx.moveTo(ax1, ay)
         ctx.lineTo(ax2, ay)
-        ctx.lineTo(ax2 - 8, ay - 6)
+        ctx.lineTo(ax2 - 7, ay - 5)
         ctx.moveTo(ax2, ay)
-        ctx.lineTo(ax2 - 8, ay + 6)
+        ctx.lineTo(ax2 - 7, ay + 5)
         ctx.stroke()
       }
       if (!isLast && c === perRow - 1) {
-        const midX = x + boxW / 2
+        const midX = x + innerBoxW / 2
         ctx.strokeStyle = '#302d62'
         ctx.lineWidth = 2
         ctx.beginPath()
         ctx.moveTo(midX, y + boxH + 4)
-        ctx.lineTo(midX, y + boxH + 22)
-        ctx.lineTo(marginX + boxW / 2, y + boxH + 22)
-        ctx.lineTo(marginX + boxW / 2, y + boxH + 40)
+        ctx.lineTo(midX, y + boxH + 20)
+        ctx.lineTo(marginX + innerPad + innerBoxW / 2, y + boxH + 20)
+        ctx.lineTo(marginX + innerPad + innerBoxW / 2, y + boxH + 36)
         ctx.stroke()
       }
     }
-    top += flowRowsCount * boxH + (flowRowsCount - 1) * 44
+    top = blockStartY + blockH + 16
   }
 
+  // Table block (solid card background suppresses ruled lines inside block)
   if (rows.length > 0) {
-    top += 44
-    print(['Document table'], 'bold 30px monospace', 48, '#302d62')
-    ctx.fillStyle = '#e5def0'
-    ctx.fillRect(marginX, top - 28, contentW, 42)
-    ctx.font = 'bold 20px monospace'
-    ctx.fillStyle = '#302d62'
+    top += 28
+    const tableBlockStartY = top - 24
     const cols = paper.columns || defaultColumns
-    ctx.fillText(cols[0] || 'No.', marginX + 14, top)
-    ctx.fillText(cols[1] || 'Section', marginX + 110, top)
-    ctx.fillText(cols[2] || 'Status', marginX + 580, top)
-    top += 44
+    const tableBlockH = 98 + rows.length * 48
+
+    ctx.fillStyle = layout.blockBg
+    ctx.strokeStyle = layout.blockBorder
+    ctx.lineWidth = 1.5
+    drawRoundedRect(ctx, marginX, tableBlockStartY, contentW, tableBlockH, 16)
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.font = 'bold 20px "Courier New", monospace'
+    ctx.fillStyle = exp.accent
+    ctx.fillText('Document table', marginX + 22, top + 8)
+    top += 36
+
+    ctx.fillStyle = '#e5def0'
+    ctx.fillRect(marginX + 1, top - 14, contentW - 2, 40)
+    ctx.font = 'bold 17px "Courier New", monospace'
+    ctx.fillStyle = '#302d62'
+    ctx.fillText(cols[0] || 'No.', marginX + 22, top + 12)
+    ctx.fillText(cols[1] || 'Section', marginX + 114, top + 12)
+    ctx.fillText(cols[2] || 'Status', marginX + contentW - 230, top + 12)
+    top += 50
 
     for (const [num, name, status] of rows) {
-      ctx.font = '20px monospace'
-      ctx.fillStyle = '#59534b'
-      ctx.fillText(num, marginX + 14, top)
-      ctx.fillStyle = '#23211f'
-      ctx.fillText((name || '').slice(0, 32), marginX + 110, top, 440)
-      ctx.fillStyle = '#59534b'
-      ctx.fillText((status || '').slice(0, 18), marginX + 580, top, 240)
-      ctx.fillStyle = '#c9bfac'
-      ctx.fillRect(marginX, top + 14, contentW, 1)
+      ctx.font = '17px "Courier New", monospace'
+      ctx.fillStyle = exp.muted
+      ctx.fillText(num, marginX + 22, top + 6)
+      ctx.fillStyle = exp.ink
+      ctx.fillText((name || '').slice(0, 32), marginX + 114, top + 6, contentW - 360)
+      ctx.fillStyle = exp.muted
+      ctx.fillText((status || '').slice(0, 18), marginX + contentW - 230, top + 6, 200)
+      ctx.fillStyle = layout.blockBorder
+      ctx.fillRect(marginX + 1, top + 20, contentW - 2, 1)
       top += 48
     }
   }
 
-  ctx.font = '16px monospace'
-  ctx.fillStyle = '#59534b'
-  ctx.fillText('steno. · Generated paper document', marginX, canvas.height - 40)
+  // Footer
+  ctx.font = '15px "Courier New", monospace'
+  ctx.fillStyle = exp.muted
+  ctx.fillText(`steno. · ${layout.name} layout`, marginX, canvas.height - 38)
 
   const link = document.createElement('a')
   link.download = `${getDisplayTitle(paper.title).replace(/[^\w-]+/g, '-').toLowerCase() || 'steno-draft'}.jpg`

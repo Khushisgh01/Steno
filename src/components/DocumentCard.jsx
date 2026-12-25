@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { countWords, formatRelativeTime, getDisplayTitle, paperThemes } from '@/lib/docUtils'
+import { countWords, formatRelativeTime, getDisplayTitle } from '@/lib/docUtils'
+import { getPaperLayout } from '@/lib/paperLayouts'
 import { Icon } from '@/components/ui'
 
 function getPreviewText(draft) {
@@ -25,6 +26,7 @@ export function DocumentCard({
   const [renaming, setRenaming] = useState(false)
   const [titleInput, setTitleInput] = useState(draft.title || '')
   const menuRef = useRef(null)
+  const menuBtnRef = useRef(null)
   const renameInputRef = useRef(null)
 
   const displayTitle = getDisplayTitle(draft.title)
@@ -32,7 +34,7 @@ export function DocumentCard({
   const words = countWords(`${draft.title} ${draft.intro} ${draft.notes}`)
   const hasFlow = (draft.flow || []).length > 0
   const hasTable = (draft.rows || []).length > 0
-  const layoutClass = paperThemes[draft.layout] || paperThemes['Plain paper']
+  const layout = getPaperLayout(draft.layout)
 
   useEffect(() => {
     setTitleInput(draft.title || '')
@@ -53,7 +55,10 @@ export function DocumentCard({
       }
     }
     function handleEscape(event) {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape') {
+        setMenuOpen(false)
+        menuBtnRef.current?.focus()
+      }
     }
     document.addEventListener('mousedown', handleOutside)
     document.addEventListener('keydown', handleEscape)
@@ -73,6 +78,7 @@ export function DocumentCard({
     return (
       <div className={`relative ${menuOpen ? 'z-30' : 'z-10'}`} ref={menuRef}>
         <button
+          ref={menuBtnRef}
           type="button"
           onClick={(e) => {
             e.stopPropagation()
@@ -154,7 +160,8 @@ export function DocumentCard({
             type="button"
             onClick={() => onOpen(draft.id)}
             aria-label={`Open ${displayTitle}`}
-            className={`hidden size-10 shrink-0 rounded-lg border border-rule sm:grid sm:place-items-center ${layoutClass}`}
+            className="hidden size-10 shrink-0 rounded-lg border sm:grid sm:place-items-center"
+            style={{ backgroundColor: layout.bg, borderColor: layout.borderColor }}
           >
             <Icon name="page" size={16} />
           </button>
@@ -212,16 +219,38 @@ export function DocumentCard({
       <button
         type="button"
         onClick={() => onOpen(draft.id)}
-        className={`relative block h-36 w-full overflow-hidden rounded-t-2xl border-b border-rule p-4 text-left transition-opacity ${layoutClass}`}
+        className={`relative block h-36 w-full overflow-hidden rounded-t-2xl border-b p-4 text-left transition-opacity ${layout.hasMarginLine ? 'pl-8' : ''}`}
+        style={{ backgroundColor: layout.bg, borderColor: layout.borderColor, color: layout.inkColor }}
       >
+        {layout.hasMarginLine && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-5 w-px"
+            style={{ backgroundColor: layout.marginLineColor }}
+          />
+        )}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-3 rounded-full border border-rule bg-sheet/90 px-2 py-0.5 text-[10px] font-bold text-indigo-ink opacity-0 transition-[opacity,transform] duration-200 motion-safe:translate-y-1 group-hover:opacity-100 group-hover:translate-y-0"
+          className="pointer-events-none absolute right-3 top-3 rounded-full border border-rule bg-sheet/90 px-2 py-0.5 text-[10px] font-bold text-indigo-ink opacity-0 transition-[opacity,transform] duration-150 motion-safe:translate-y-1 group-hover:opacity-100 group-hover:translate-y-0"
         >
           Open →
         </span>
-        <p className="font-type text-base leading-snug text-ink line-clamp-2">{displayTitle}</p>
-        <p className="mt-1.5 text-xs leading-relaxed text-muted line-clamp-3">{preview}</p>
+        <p
+          className="text-base leading-snug line-clamp-2"
+          style={{
+            fontFamily: layout.fontFamily.heading,
+            fontWeight: layout.id === 'Typewriter' ? 700 : 400,
+            color: layout.inkColor,
+          }}
+        >
+          {displayTitle}
+        </p>
+        <p
+          className="mt-1.5 text-xs leading-relaxed line-clamp-3"
+          style={{ fontFamily: layout.fontFamily.body, color: layout.mutedColor }}
+        >
+          {preview}
+        </p>
         {(hasFlow || hasTable) && (
           <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-bold tracking-[.06em] text-indigo-ink uppercase">
             {hasFlow && (

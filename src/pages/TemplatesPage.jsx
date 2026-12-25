@@ -3,7 +3,8 @@ import { useDrafts } from '@/context/DraftContext'
 import { Link, useRouter } from '@/context/RouterContext'
 import { Navbar } from '@/components/Navbar'
 import { Flowchart, Icon, frame, kicker, primary, secondary } from '@/components/ui'
-import { paperThemes, sampleTemplates } from '@/lib/docUtils'
+import { sampleTemplates } from '@/lib/docUtils'
+import { getPaperLayout } from '@/lib/paperLayouts'
 
 export function TemplatesPage() {
   const { isAuthenticated } = useAuth()
@@ -52,44 +53,63 @@ export function TemplatesPage() {
         </div>
 
         <div className="mt-8 grid gap-5 lg:grid-cols-3">
-          {sampleTemplates.map((template, idx) => (
-            <article
-              key={template.id}
-              style={{ animationDelay: `${idx * 80}ms` }}
-              className="group flex flex-col rounded-2xl border border-rule bg-sheet shadow-[0_4px_0_#302d6214] transition-[transform,box-shadow,border-color] duration-250 motion-safe:animate-card-in motion-safe:hover:-translate-y-1.5 hover:border-indigo-ink/55 hover:shadow-[0_12px_26px_#302d621c]"
-            >
-              <div
-                className={`flex-1 rounded-t-2xl border-b border-rule p-5 ${paperThemes[template.layout] || paperThemes['Plain paper']}`}
+          {sampleTemplates.map((template, idx) => {
+            const layout = getPaperLayout(template.layout)
+            return (
+              <article
+                key={template.id}
+                style={{ animationDelay: `${idx * 70}ms` }}
+                className="group flex flex-col rounded-2xl border border-rule bg-sheet shadow-[0_4px_0_#302d6214] transition-[transform,box-shadow,border-color] duration-200 motion-safe:animate-card-in motion-safe:hover:-translate-y-1 hover:border-indigo-ink/55 hover:shadow-[0_12px_26px_#302d621c]"
               >
-                <p className="text-[11px] font-bold tracking-[.12em] text-indigo-ink uppercase">
-                  {template.label} · {template.layout}
-                </p>
-                <h2 className="mt-2 font-type text-2xl leading-snug text-ink">
-                  {template.doc.title}
-                </h2>
-                <p className="mt-2 text-xs leading-relaxed text-muted">{template.description}</p>
-
-                {template.doc.flow?.length > 0 && (
-                  <div className="mt-4 rounded-xl border border-rule bg-paper/75 p-2.5">
-                    <Flowchart steps={template.doc.flow.slice(0, 3)} compact />
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-2 p-4">
-                <span className="text-xs text-muted">
-                  {template.doc.flow?.length || 0} flow · {template.doc.rows?.length || 0} rows
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleUseTemplate(template)}
-                  className={`${primary} !min-h-10 !px-4 text-xs`}
+                <div
+                  className={`relative flex-1 overflow-hidden rounded-t-2xl border-b p-5 ${layout.hasMarginLine ? 'pl-9' : ''}`}
+                  style={{ backgroundColor: layout.bg, borderColor: layout.borderColor }}
                 >
-                  {isAuthenticated ? 'Use template' : 'Sign in to use'}
-                </button>
-              </div>
-            </article>
-          ))}
+                  {layout.hasMarginLine && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 left-5 w-px"
+                      style={{ backgroundColor: layout.marginLineColor }}
+                    />
+                  )}
+                  <p className="text-[11px] font-bold tracking-[.12em] uppercase" style={{ color: layout.kickerColor }}>
+                    {template.label} · {layout.name}
+                  </p>
+                  <h2
+                    className="mt-2 text-2xl leading-snug"
+                    style={{ fontFamily: layout.fontFamily.heading, color: layout.inkColor }}
+                  >
+                    {template.doc.title}
+                  </h2>
+                  <p className="mt-2 text-xs leading-relaxed" style={{ color: layout.mutedColor }}>
+                    {template.description}
+                  </p>
+
+                  {template.doc.flow?.length > 0 && (
+                    <div
+                      className="mt-4 rounded-xl border p-2.5"
+                      style={{ backgroundColor: layout.blockBg, borderColor: layout.blockBorder }}
+                    >
+                      <Flowchart steps={template.doc.flow.slice(0, 3)} compact />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 p-4">
+                  <span className="text-xs text-muted">
+                    {template.doc.flow?.length || 0} flow · {template.doc.rows?.length || 0} rows
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleUseTemplate(template)}
+                    className={`${primary} !min-h-10 !px-4 text-xs`}
+                  >
+                    {isAuthenticated ? 'Use template' : 'Sign in to use'}
+                  </button>
+                </div>
+              </article>
+            )
+          })}
         </div>
       </main>
     </div>

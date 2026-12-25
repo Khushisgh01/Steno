@@ -4,13 +4,13 @@ import { useDrafts } from '@/context/DraftContext'
 import { Link, useRouter } from '@/context/RouterContext'
 import { useSpeech } from '@/hooks/useSpeech'
 import { Navbar } from '@/components/Navbar'
+import { Footer } from '@/components/Footer'
 import {
   Flowchart,
   Icon,
   Reveal,
   SectionTitle,
   Wave,
-  Wordmark,
   frame,
   kicker,
   pill,
@@ -870,15 +870,7 @@ export function LandingPage() {
           </Reveal>
         </section>
       </main>
-      <footer className="border-t border-rule">
-        <div className={`${frame} flex flex-wrap items-center justify-between gap-3 py-5`}>
-          <Wordmark to="/" />
-          <p className="text-sm text-muted">Online-only · Desktop Chrome &amp; mobile ready.</p>
-          <Link className={secondary} to={isAuthenticated ? '/workspace' : '/login'}>
-            {isAuthenticated ? 'My Workspace' : 'Sign in'} <Icon name="diagonal" size={16} />
-          </Link>
-        </div>
-      </footer>
+      <Footer />
     </>
   )
 }

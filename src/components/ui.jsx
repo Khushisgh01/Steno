@@ -167,7 +167,7 @@ export function Reveal({ children, className = '', delay = 0, variant = 'up' }) 
           observer.disconnect()
         }
       },
-      { threshold: 0.14, rootMargin: '0px 0px -32px 0px' },
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' },
     )
     observer.observe(el)
     return () => observer.disconnect()
@@ -225,14 +225,29 @@ export function Wave({ className = '', active = false }) {
 
 export function MicButton({ state, onClick }) {
   const listening = state === 'listening'
+  const requesting = state === 'requesting'
+  const processing = state === 'processing'
+  const success = state === 'success'
+  const failed = state === 'error' || state === 'denied'
+
+  const toneClass = listening
+    ? 'border-[#803a48] bg-[#803a48] shadow-[0_0_18px_#803a4866] motion-safe:animate-select-bounce'
+    : success
+      ? 'border-[#2f6f55] bg-[#2f6f55] shadow-[0_4px_14px_#2f6f5540] motion-safe:animate-success-pop'
+      : failed
+        ? 'border-[#803a48]/80 bg-[#6b2f3b]'
+        : requesting || processing
+          ? 'border-indigo-ink/80 bg-indigo-ink/85 cursor-wait'
+          : 'border-indigo-ink bg-indigo-ink hover:bg-[#414394] hover:shadow-[0_4px_14px_#302d6244]'
+
   return (
     <button
       type="button"
-      disabled={state === 'processing'}
+      disabled={processing || requesting}
       aria-label={listening ? 'Stop dictation' : 'Start dictation'}
       aria-pressed={listening}
       onClick={onClick}
-      className={`relative grid size-12 shrink-0 place-items-center rounded-full border text-white transition-[background-color,transform,box-shadow] duration-200 motion-safe:hover:scale-105 motion-safe:active:scale-95 ${listening ? 'border-[#803a48] bg-[#803a48] shadow-[0_0_18px_#803a4866]' : 'border-indigo-ink bg-indigo-ink hover:bg-[#414394] hover:shadow-[0_4px_14px_#302d6244]'}`}
+      className={`relative grid size-12 shrink-0 place-items-center rounded-full border text-white transition-[background-color,transform,box-shadow,border-color] duration-150 motion-safe:hover:scale-105 motion-safe:active:scale-95 disabled:cursor-wait ${toneClass}`}
     >
       {listening && (
         <>
@@ -243,12 +258,47 @@ export function MicButton({ state, onClick }) {
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 rounded-full border border-current motion-safe:animate-ripple"
-            style={{ animationDelay: '450ms' }}
+            style={{ animationDelay: '520ms' }}
           />
         </>
       )}
-      <Icon name={listening ? 'stop' : 'mic'} size={23} />
+      {requesting || processing ? (
+        <span
+          aria-hidden="true"
+          className="size-5 rounded-full border-2 border-white/40 border-t-white motion-safe:animate-spin"
+        />
+      ) : (
+        <Icon name={listening ? 'stop' : success ? 'check' : failed ? 'alert' : 'mic'} size={22} />
+      )}
     </button>
+  )
+}
+
+export function Toast({ message, tone = 'default', onDismiss }) {
+  if (!message) return null
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-full border px-4 py-2.5 text-sm font-bold shadow-[0_10px_28px_#23211f28] motion-safe:animate-toast-in ${
+        tone === 'error'
+          ? 'border-[#803a48]/50 bg-[#6b2f3b] text-white'
+          : 'border-indigo-ink/40 bg-ink text-sheet'
+      }`}
+    >
+      <Icon name={tone === 'error' ? 'alert' : 'check'} size={16} />
+      <span>{message}</span>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss notification"
+          className="ml-1 rounded-full p-0.5 text-white/70 transition-colors hover:text-white"
+        >
+          <Icon name="x" size={14} />
+        </button>
+      )}
+    </div>
   )
 }
 

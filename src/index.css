@@ -14,31 +14,42 @@
   --font-type: 'Special Elite', 'Courier New', monospace;
   --font-ui: 'Courier Prime', 'Courier New', monospace;
   --font-mark: 'Fraunces', Georgia, serif;
-  --animate-arrive: arrive .64s cubic-bezier(.17,.72,.31,1) both;
-  --animate-key-in: key-in .85s cubic-bezier(.18,.75,.25,1.18) both;
-  --animate-signal: signal .85s ease-in-out infinite alternate;
-  --animate-ripple: ripple 1.35s ease-out infinite;
+  /* Animation timing & easing tokens */
+  --ease-editorial: cubic-bezier(.18, .78, .3, 1);
+  --ease-spring: cubic-bezier(.22, 1.24, .36, 1);
+  --dur-feedback: 120ms;
+  --dur-hover: 170ms;
+  --dur-dropdown: 180ms;
+  --dur-page: 260ms;
+  --dur-success: 320ms;
+  --animate-arrive: arrive .48s var(--ease-editorial) both;
+  --animate-key-in: key-in .55s var(--ease-spring) both;
+  --animate-signal: signal .78s ease-in-out infinite alternate;
+  --animate-ripple: ripple 1.4s ease-out infinite;
   --animate-progress: progress 1.65s linear both;
-  --animate-float: float 5.2s ease-in-out infinite;
-  --animate-float-slow: float-reverse 6.4s ease-in-out infinite;
-  --animate-float-tilt: float-tilt 7.2s ease-in-out infinite;
-  --animate-pop-in: pop-in .38s cubic-bezier(.22,1.18,.36,1) both;
-  --animate-slide-down: slide-down .26s cubic-bezier(.18,.82,.32,1) both;
-  --animate-orbit-spin: orbit-spin 36s linear infinite;
-  --animate-orbit-reverse: orbit-reverse 48s linear infinite;
+  --animate-float: float 5.8s ease-in-out infinite;
+  --animate-float-slow: float-reverse 6.8s ease-in-out infinite;
+  --animate-float-tilt: float-tilt 7.6s ease-in-out infinite;
+  --animate-pop-in: pop-in .24s var(--ease-spring) both;
+  --animate-slide-down: slide-down .18s var(--ease-editorial) both;
+  --animate-orbit-spin: orbit-spin 42s linear infinite;
+  --animate-orbit-reverse: orbit-reverse 54s linear infinite;
   --animate-cursor-blink: cursor-blink .9s steps(2, end) infinite;
-  --animate-pulse-soft: pulse-soft 2.6s ease-in-out infinite;
+  --animate-pulse-soft: pulse-soft 2.8s ease-in-out infinite;
   --animate-nudge-x: nudge-x 1.1s ease-in-out infinite;
-  --animate-page-enter: page-enter .42s cubic-bezier(.16,.84,.3,1) both;
-  --animate-stamp: stamp .48s cubic-bezier(.2,1.3,.36,1) both;
-  --animate-card-in: card-in .5s cubic-bezier(.18,.82,.32,1) both;
-  --animate-fall-in: fall-in .68s cubic-bezier(.2,.95,.32,1.12) both;
-  --animate-pop-spring: pop-spring .56s cubic-bezier(.22,1.34,.36,1) both;
-  --animate-drop-bounce: drop-bounce .72s cubic-bezier(.2,1.15,.35,1) both;
-  --animate-paper-fall: paper-fall 7.5s ease-in-out infinite;
-  --animate-fade-in: fade-in .24s ease-out both;
-  --animate-bob: bob 3.6s ease-in-out infinite;
-  --animate-shimmer: shimmer 2.8s ease-in-out infinite;
+  --animate-page-enter: page-enter var(--dur-page) var(--ease-editorial) both;
+  --animate-stamp: stamp .36s var(--ease-spring) both;
+  --animate-card-in: card-in .34s var(--ease-editorial) both;
+  --animate-fall-in: fall-in .46s var(--ease-spring) both;
+  --animate-pop-spring: pop-spring .36s var(--ease-spring) both;
+  --animate-drop-bounce: drop-bounce .48s var(--ease-spring) both;
+  --animate-paper-fall: paper-fall 8.5s ease-in-out infinite;
+  --animate-fade-in: fade-in .18s ease-out both;
+  --animate-bob: bob 4.2s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.8s ease-in-out infinite;
+  --animate-select-bounce: select-bounce .28s var(--ease-spring) both;
+  --animate-toast-in: toast-in .26s var(--ease-spring) both;
+  --animate-success-pop: success-pop .32s var(--ease-spring) both;
 }
 
 @keyframes arrive {
@@ -147,12 +158,25 @@
   0%, 100% { opacity: .55; }
   50% { opacity: 1; }
 }
+@keyframes select-bounce {
+  0% { transform: scale(.96); }
+  55% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+@keyframes toast-in {
+  0% { opacity: 0; transform: translateY(10px) scale(.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes success-pop {
+  0% { transform: scale(.86); opacity: 0.7; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
 
 .reveal {
   opacity: 0;
-  transform: translateY(22px);
-  transition: opacity .65s cubic-bezier(.17,.72,.31,1), transform .65s cubic-bezier(.17,.72,.31,1);
-  will-change: opacity, transform;
+  transform: translateY(16px);
+  transition: opacity .5s var(--ease-editorial), transform .5s var(--ease-editorial);
 }
 .reveal.reveal-scale {
   transform: translateY(14px) scale(.96);
@@ -188,7 +212,8 @@
   @media print {
     body { background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     [data-no-print] { display: none !important; }
-    [data-manuscript] { box-shadow: none !important; border: 0 !important; }
+    [data-manuscript] { box-shadow: none !important; border: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    [data-manuscript] section { break-inside: avoid; }
   }
 
   :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {

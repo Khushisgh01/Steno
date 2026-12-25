@@ -4,7 +4,7 @@ import { useDrafts } from '@/context/DraftContext'
 import { Link, useRouter } from '@/context/RouterContext'
 import { Navbar } from '@/components/Navbar'
 import { DocumentCard } from '@/components/DocumentCard'
-import { ConfirmDialog, Icon, frame, kicker, primary, secondary } from '@/components/ui'
+import { ConfirmDialog, Icon, Toast, frame, kicker, primary, secondary } from '@/components/ui'
 import { getDisplayTitle } from '@/lib/docUtils'
 
 function matchesQuery(draft, query) {
@@ -31,6 +31,12 @@ export function WorkspacePage() {
   const [sortBy, setSortBy] = useState('updated') // updated | created | name
   const [view, setView] = useState('grid') // grid | list
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [toast, setToast] = useState('')
+
+  function notify(msg) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 2400)
+  }
 
   const recentDrafts = useMemo(() => {
     return [...drafts]
@@ -63,8 +69,20 @@ export function WorkspacePage() {
 
   function handleConfirmDelete() {
     if (!deleteTarget) return
+    const title = getDisplayTitle(deleteTarget.title)
     deleteDraft(deleteTarget.id)
     setDeleteTarget(null)
+    notify(`Deleted “${title}”`)
+  }
+
+  function handleDuplicate(draftId) {
+    const copy = duplicateDraft(draftId)
+    if (copy) notify(`Duplicated “${getDisplayTitle(copy.title)}”`)
+  }
+
+  function handleRename(draftId, title) {
+    renameDraft(draftId, title)
+    notify('Draft renamed')
   }
 
   const showRecent = drafts.length > 0 && !query.trim()
@@ -95,8 +113,14 @@ export function WorkspacePage() {
         </div>
 
         {!isReady ? (
-          <div className="py-16 text-center text-sm text-muted" role="status">
-            Loading your drafts…
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading your drafts">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-52 rounded-2xl border border-rule bg-sheet/80 motion-safe:animate-shimmer"
+                style={{ animationDelay: `${i * 120}ms` }}
+              />
+            ))}
           </div>
         ) : drafts.length === 0 ? (
           <section className="mx-auto mt-10 max-w-lg rounded-2xl border border-dashed border-rule bg-sheet p-8 text-center shadow-[0_6px_0_#302d6210] motion-safe:animate-pop-in sm:p-10">
@@ -133,8 +157,8 @@ export function WorkspacePage() {
                       index={idx}
                       view="grid"
                       onOpen={handleOpen}
-                      onRename={renameDraft}
-                      onDuplicate={duplicateDraft}
+                      onRename={handleRename}
+                      onDuplicate={handleDuplicate}
                       onDelete={setDeleteTarget}
                     />
                   ))}
@@ -227,8 +251,8 @@ export function WorkspacePage() {
                       index={idx}
                       view="grid"
                       onOpen={handleOpen}
-                      onRename={renameDraft}
-                      onDuplicate={duplicateDraft}
+                      onRename={handleRename}
+                      onDuplicate={handleDuplicate}
                       onDelete={setDeleteTarget}
                     />
                   ))}
@@ -242,8 +266,8 @@ export function WorkspacePage() {
                       index={idx}
                       view="list"
                       onOpen={handleOpen}
-                      onRename={renameDraft}
-                      onDuplicate={duplicateDraft}
+                      onRename={handleRename}
+                      onDuplicate={handleDuplicate}
                       onDelete={setDeleteTarget}
                     />
                   ))}
@@ -271,6 +295,8 @@ export function WorkspacePage() {
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      <Toast message={toast} onDismiss={() => setToast('')} />
     </div>
   )
 }

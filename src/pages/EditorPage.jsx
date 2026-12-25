@@ -2,8 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useDrafts } from '@/context/DraftContext'
 import { Link, useRouter } from '@/context/RouterContext'
-import { useSpeech } from '@/hooks/useSpeech'
-import { Flowchart, Icon, MicButton, Wordmark, frame, kicker, pill, primary, secondary } from '@/components/ui'
+import { formatTimer, useSpeech } from '@/hooks/useSpeech'
+import { PaperLayoutSelector } from '@/components/PaperLayoutSelector'
+import { Flowchart, Icon, MicButton, Toast, Wave, Wordmark, frame, kicker, pill, primary, secondary } from '@/components/ui'
+import {
+  getPaperLayout,
+  getRuledBandStyle,
+  getRuledHeadingStyle,
+} from '@/lib/paperLayouts'
 import {
   DEFAULT_LAYOUT,
   applySpeechToDoc,
@@ -70,7 +76,43 @@ export function EditorPage({ draftId }) {
   const [newStep, setNewStep] = useState('')
   const [copied, setCopied] = useState(false)
   const [sampleNotice, setSampleNotice] = useState('')
+  const [toast, setToast] = useState(null)
   const exportButton = useRef(null)
+  const exportMenuRef = useRef(null)
+  const toastTimerRef = useRef(null)
+
+  function showToast(message, tone = 'default') {
+    setToast({ message, tone })
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => setToast(null), 2600)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!exportOpen) return
+    function handleOutside(event) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target)) {
+        setExportOpen(false)
+      }
+    }
+    function handleEscape(event) {
+      if (event.key === 'Escape') {
+        setExportOpen(false)
+        exportButton.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [exportOpen])
 
   const preferredLang = user?.preferences?.transcriptionLanguage || 'en-US'
 
@@ -93,10 +135,17 @@ export function EditorPage({ draftId }) {
 
   if (!isReady) {
     return (
-      <div className="grid min-h-screen place-items-center bg-paper px-4 text-ink">
-        <p role="status" className="text-sm font-bold tracking-[.12em] text-indigo-ink uppercase">
-          Opening document…
-        </p>
+      <div className="min-h-screen bg-[radial-gradient(ellipse_at_50%_0%,#e5def0,transparent_60%)] px-4 py-8">
+        <div className={`${frame} space-y-5`} role="status" aria-label="Opening document">
+          <div className="h-14 w-full rounded-2xl border border-rule bg-sheet/80 motion-safe:animate-shimmer" />
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="h-[460px] rounded-2xl border border-rule bg-sheet/80 motion-safe:animate-shimmer" />
+            <div className="space-y-4">
+              <div className="h-52 rounded-2xl border border-rule bg-ink/80 motion-safe:animate-shimmer" />
+              <div className="h-56 rounded-2xl border border-rule bg-sheet/80 motion-safe:animate-shimmer" />
+            </div>
+          </div>
+        </div>
       </div>
     )
   }
@@ -131,6 +180,9 @@ export function EditorPage({ draftId }) {
   }
 
   const theme = draft.layout && paperThemes[draft.layout] ? draft.layout : DEFAULT_LAYOUT
+  const layout = getPaperLayout(theme)
+  const ruledHeadingStyle = getRuledHeadingStyle(layout)
+  const ruledBandStyle = getRuledBandStyle(layout)
   const paper = {
     title: draft.title || '',
     intro: draft.intro || '',
@@ -255,9 +307,11 @@ export function EditorPage({ draftId }) {
     try {
       await navigator.clipboard.writeText(lines.join('\n'))
       setCopied(true)
+      showToast('Summary copied to clipboard')
       setTimeout(() => setCopied(false), 1800)
     } catch {
       setCopied(false)
+      showToast('Could not copy summary', 'error')
     }
   }
 
@@ -289,7 +343,7 @@ export function EditorPage({ draftId }) {
 
         <div
           data-no-print
-          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-sheet p-3 motion-safe:animate-arrive"
+          className="relative z-30 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-sheet p-3 shadow-[0_3px_14px_#302d620d]"
         >
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -310,21 +364,13 @@ export function EditorPage({ draftId }) {
             >
               <Icon name="redo" />
             </button>
-            <label className="sr-only" htmlFor="paper-layout">
-              Paper layout
-            </label>
-            <select
-              className="min-h-11 rounded-full border border-rule bg-paper px-3 text-sm"
-              id="paper-layout"
+            <PaperLayoutSelector
               value={theme}
-              onChange={(e) => updateDraftLayout(draftId, e.target.value)}
-            >
-              {Object.keys(paperThemes).map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              onChange={(nextLayout) => {
+                updateDraftLayout(draftId, nextLayout)
+                showToast(`Switched to ${nextLayout}`)
+              }}
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -338,27 +384,20 @@ export function EditorPage({ draftId }) {
                 }}
                 className="inline-flex min-h-11 items-center text-sm font-bold text-indigo-ink underline"
               >
-                Mic
+                {speech.state === 'listening' ? formatTimer(speech.elapsedSeconds) : 'Mic'}
               </a>
             </div>
             <button type="button" className={secondary} onClick={runSummary}>
               <Icon name="spark" size={16} /> Summarize
             </button>
-            <div
-              className="relative"
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && exportOpen) {
-                  setExportOpen(false)
-                  exportButton.current?.focus()
-                }
-              }}
-            >
+            <div ref={exportMenuRef} className={`relative ${exportOpen ? 'z-50' : 'z-10'}`}>
               <button
                 ref={exportButton}
                 type="button"
                 className={primary}
                 onClick={() => setExportOpen(!exportOpen)}
                 aria-expanded={exportOpen}
+                aria-haspopup="menu"
                 aria-controls="export-options"
               >
                 <Icon name="download" size={17} /> Export
@@ -366,29 +405,40 @@ export function EditorPage({ draftId }) {
               {exportOpen && (
                 <div
                   id="export-options"
-                  className="absolute right-0 z-30 mt-2 grid w-44 rounded-xl border border-rule bg-sheet p-1 shadow-lg motion-safe:animate-slide-down"
+                  role="menu"
+                  aria-label="Export options"
+                  className="absolute right-0 top-full z-50 mt-2 grid w-52 rounded-xl border border-rule bg-sheet p-1.5 shadow-[0_14px_36px_#23211f26] motion-safe:animate-slide-down"
                 >
                   <button
                     type="button"
-                    className="min-h-11 rounded-lg px-3 text-left transition-colors hover:bg-wash"
+                    role="menuitem"
+                    className="flex min-h-11 items-center justify-between rounded-lg px-3 text-left text-sm transition-colors hover:bg-wash"
                     onClick={() => {
                       setExportOpen(false)
                       exportButton.current?.focus()
                       window.print()
                     }}
                   >
-                    PDF (print)
+                    <span className="font-bold text-ink">PDF (print)</span>
+                    <span className="text-[10px] font-bold uppercase text-muted">Sheet</span>
                   </button>
                   <button
                     type="button"
-                    className="min-h-11 rounded-lg px-3 text-left transition-colors hover:bg-wash"
+                    role="menuitem"
+                    className="flex min-h-11 items-center justify-between rounded-lg px-3 text-left text-sm transition-colors hover:bg-wash"
                     onClick={() => {
-                      exportJpeg(paper, theme)
+                      try {
+                        exportJpeg(paper, theme)
+                        showToast(`Exported ${theme} as JPEG`)
+                      } catch {
+                        showToast('JPEG export failed', 'error')
+                      }
                       setExportOpen(false)
                       exportButton.current?.focus()
                     }}
                   >
-                    JPEG image
+                    <span className="font-bold text-ink">JPEG image</span>
+                    <span className="text-[10px] font-bold uppercase text-muted">{layout.shortLabel}</span>
                   </button>
                 </div>
               )}
@@ -396,76 +446,180 @@ export function EditorPage({ draftId }) {
           </div>
         </div>
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="relative z-10 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <article
             data-manuscript
-            className={`min-w-0 rounded-2xl border border-rule p-5 shadow-[0_5px_0_#302d621a,0_12px_28px_#302d6218] transition-colors duration-300 motion-safe:animate-arrive sm:p-10 lg:p-12 ${paperThemes[theme]}`}
-            style={{ animationDelay: '70ms' }}
+            className={`relative min-w-0 overflow-hidden rounded-2xl border shadow-[0_5px_0_#302d621a,0_12px_28px_#302d6218] transition-[background-color,border-color,padding] duration-300 ${layout.paddingClass}`}
+            style={{
+              backgroundColor: layout.bg,
+              borderColor: layout.borderColor,
+              color: layout.inkColor,
+              fontFamily: layout.fontFamily.body,
+            }}
           >
-            <p className={`${kicker} border-b border-rule pb-3`}>Steno / {theme}</p>
-
-            <label htmlFor="draft-title" className="sr-only print:hidden">
-              Document title
-            </label>
-            <textarea
-              rows={1}
-              id="draft-title"
-              value={paper.title}
-              placeholder="Untitled Draft"
-              onChange={(e) => edit('title', e.target.value)}
-              className={`mt-6 block w-full resize-none rounded-sm bg-transparent text-[clamp(2rem,5vw,3.4rem)] leading-tight tracking-[-.05em] placeholder:text-muted/50 [field-sizing:content] print:hidden ${theme === 'Typewriter' ? 'font-ui font-bold' : 'font-type'}`}
-            />
-            <h1 className="mt-6 hidden break-words font-type text-4xl print:block">
-              {getDisplayTitle(paper.title)}
-            </h1>
-
-            <label htmlFor="draft-intro" className="sr-only print:hidden">
-              Document subtitle or introduction
-            </label>
-            <textarea
-              id="draft-intro"
-              value={paper.intro}
-              placeholder="Optional subtitle or summary line…"
-              onChange={(e) => edit('intro', e.target.value)}
-              className="mt-2 block min-h-10 w-full resize-none bg-transparent leading-7 text-muted placeholder:text-muted/60 [field-sizing:content] print:hidden"
-            />
-            {paper.intro && (
-              <p className="mt-2 hidden break-words whitespace-pre-wrap text-muted print:block">{paper.intro}</p>
+            {layout.hasMarginLine && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-9 w-[1.5px] sm:left-14 lg:left-16"
+                style={{ backgroundColor: layout.marginLineColor }}
+              />
             )}
 
-            <label htmlFor="draft-notes" className="sr-only print:hidden">
-              Document content
-            </label>
-            <textarea
-              id="draft-notes"
-              value={paper.notes}
-              placeholder="Start typing or press Dictate to speak onto paper…"
-              onChange={(e) => edit('notes', e.target.value)}
-              className="mt-6 block min-h-40 w-full resize-y bg-transparent leading-7 text-ink placeholder:text-muted/60 [field-sizing:content] print:hidden"
-            />
-            {paper.notes && (
-              <p className="mt-6 hidden break-words whitespace-pre-wrap print:block">{paper.notes}</p>
-            )}
-
-            <section
-              className={`mt-8 border-t border-dashed border-rule pt-6 ${paper.flow.length === 0 ? 'print:hidden' : ''}`}
-              aria-labelledby="flowchart-heading"
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="flowchart-heading" className="flex items-center gap-2 font-type text-xl sm:text-2xl">
-                  <Icon name="flow" size={19} /> Process flowchart
-                </h2>
-                {paper.flow.length > 0 && (
-                  <span className="text-xs font-bold tracking-[.1em] text-muted uppercase print:hidden">
-                    {paper.flow.length} {paper.flow.length === 1 ? 'step' : 'steps'}
-                  </span>
-                )}
+            <div className="relative mx-auto w-full" style={{ maxWidth: layout.contentMaxWidth }}>
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 ${
+                  layout.headerStyle === 'double'
+                    ? 'border-b-[3px] border-double'
+                    : layout.headerStyle === 'ornate'
+                      ? 'border-b-2'
+                      : 'border-b'
+                }`}
+                style={{ borderColor: layout.borderColor }}
+              >
+                <p
+                  className="text-xs font-bold tracking-[.15em] uppercase sm:text-sm"
+                  style={{ color: layout.kickerColor }}
+                >
+                  Steno / {layout.name}
+                </p>
+                <span className="text-[11px] font-bold tracking-[.08em] uppercase" style={{ color: layout.mutedColor }}>
+                  {wordCount} {wordCount === 1 ? 'word' : 'words'}
+                </span>
               </div>
-              {paper.flow.length > 0 && (
-                <div className="rounded-xl border border-rule bg-paper/75 p-4">
-                  <Flowchart steps={paper.flow} />
-                </div>
+
+              <label htmlFor="draft-title" className="sr-only print:hidden">
+                Document title
+              </label>
+              <textarea
+                rows={1}
+                id="draft-title"
+                value={paper.title}
+                placeholder="Untitled Draft"
+                onChange={(e) => edit('title', e.target.value)}
+                className="mt-6 block w-full resize-none rounded-sm bg-transparent placeholder:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-ink [field-sizing:content] print:hidden"
+                style={{
+                  fontFamily: layout.fontFamily.heading,
+                  fontSize: layout.fontSize.title,
+                  lineHeight: layout.lineHeight.title,
+                  letterSpacing: layout.letterSpacing.title,
+                  fontWeight: layout.id === 'Typewriter' ? 700 : 400,
+                  color: layout.inkColor,
+                  ...ruledHeadingStyle,
+                }}
+              />
+              <h1
+                className="mt-6 hidden break-words print:block"
+                style={{
+                  fontFamily: layout.fontFamily.heading,
+                  fontSize: layout.fontSize.title,
+                  lineHeight: layout.lineHeight.title,
+                  letterSpacing: layout.letterSpacing.title,
+                  color: layout.inkColor,
+                  ...ruledHeadingStyle,
+                }}
+              >
+                {getDisplayTitle(paper.title)}
+              </h1>
+
+              <label htmlFor="draft-intro" className="sr-only print:hidden">
+                Document subtitle or introduction
+              </label>
+              <textarea
+                id="draft-intro"
+                rows={1}
+                value={paper.intro}
+                placeholder="Optional subtitle or summary line…"
+                onChange={(e) => edit('intro', e.target.value)}
+                className="mt-3 block min-h-8 w-full resize-none bg-transparent placeholder:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-ink [field-sizing:content] print:hidden"
+                style={{
+                  fontFamily: layout.fontFamily.body,
+                  fontSize: layout.fontSize.intro,
+                  lineHeight: layout.lineHeight.intro,
+                  letterSpacing: layout.letterSpacing.body,
+                  color: layout.mutedColor,
+                  ...ruledBandStyle,
+                }}
+              />
+              {paper.intro && (
+                <p
+                  className="mt-3 hidden break-words whitespace-pre-wrap print:block"
+                  style={{
+                    fontFamily: layout.fontFamily.body,
+                    fontSize: layout.fontSize.intro,
+                    lineHeight: layout.lineHeight.intro,
+                    letterSpacing: layout.letterSpacing.body,
+                    color: layout.mutedColor,
+                    ...ruledBandStyle,
+                  }}
+                >
+                  {paper.intro}
+                </p>
               )}
+
+              <label htmlFor="draft-notes" className="sr-only print:hidden">
+                Document content
+              </label>
+              <textarea
+                id="draft-notes"
+                rows={5}
+                value={paper.notes}
+                placeholder="Start typing or press Dictate to speak onto paper…"
+                onChange={(e) => edit('notes', e.target.value)}
+                className="block min-h-40 w-full resize-y bg-transparent placeholder:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-ink [field-sizing:content] print:hidden"
+                style={{
+                  marginTop: layout.paragraphGap,
+                  fontFamily: layout.fontFamily.body,
+                  fontSize: layout.fontSize.body,
+                  lineHeight: layout.lineHeight.body,
+                  letterSpacing: layout.letterSpacing.body,
+                  color: layout.inkColor,
+                  ...ruledBandStyle,
+                }}
+              />
+              {paper.notes && (
+                <p
+                  className="hidden break-words whitespace-pre-wrap print:block"
+                  style={{
+                    marginTop: layout.paragraphGap,
+                    fontFamily: layout.fontFamily.body,
+                    fontSize: layout.fontSize.body,
+                    lineHeight: layout.lineHeight.body,
+                    letterSpacing: layout.letterSpacing.body,
+                    color: layout.inkColor,
+                    ...ruledBandStyle,
+                  }}
+                >
+                  {paper.notes}
+                </p>
+              )}
+
+              <section
+                className={`mt-8 border-t border-dashed pt-6 ${paper.flow.length === 0 ? 'print:hidden' : ''}`}
+                style={{ borderColor: layout.borderColor }}
+                aria-labelledby="flowchart-heading"
+              >
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2
+                    id="flowchart-heading"
+                    className="flex items-center gap-2 text-lg font-bold sm:text-xl"
+                    style={{ fontFamily: layout.fontFamily.heading, color: layout.inkColor }}
+                  >
+                    <Icon name="flow" size={18} /> Process flowchart
+                  </h2>
+                  {paper.flow.length > 0 && (
+                    <span className="text-xs font-bold tracking-[.1em] uppercase print:hidden" style={{ color: layout.mutedColor }}>
+                      {paper.flow.length} {paper.flow.length === 1 ? 'step' : 'steps'}
+                    </span>
+                  )}
+                </div>
+                {paper.flow.length > 0 && (
+                  <div
+                    className="rounded-xl border p-4"
+                    style={{ backgroundColor: layout.blockBg, borderColor: layout.blockBorder }}
+                  >
+                    <Flowchart steps={paper.flow} />
+                  </div>
+                )}
               <div data-no-print className="mt-3 space-y-2 print:hidden">
                 {paper.flow.length > 0 && (
                   <ul className="grid gap-1.5 sm:grid-cols-2">
@@ -544,12 +698,17 @@ export function EditorPage({ draftId }) {
             </section>
 
             <section
-              className={`mt-8 border-t border-dashed border-rule pt-6 ${paper.rows.length === 0 ? 'print:hidden' : ''}`}
+              className={`mt-8 border-t border-dashed pt-6 ${paper.rows.length === 0 ? 'print:hidden' : ''}`}
+              style={{ borderColor: layout.borderColor }}
               aria-labelledby="table-heading"
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="table-heading" className="flex items-center gap-2 font-type text-xl sm:text-2xl">
-                  <Icon name="table" size={19} /> Document table
+                <h2
+                  id="table-heading"
+                  className="flex items-center gap-2 text-lg font-bold sm:text-xl"
+                  style={{ fontFamily: layout.fontFamily.heading, color: layout.inkColor }}
+                >
+                  <Icon name="table" size={18} /> Document table
                 </h2>
                 <button
                   type="button"
@@ -561,7 +720,10 @@ export function EditorPage({ draftId }) {
                 </button>
               </div>
               {paper.rows.length > 0 && (
-                <div className="overflow-x-auto rounded-xl border border-rule">
+                <div
+                  className="overflow-x-auto rounded-xl border"
+                  style={{ backgroundColor: layout.blockBg, borderColor: layout.blockBorder }}
+                >
                   <table className="w-full min-w-[300px] border-collapse text-left text-sm">
                     <thead className="bg-wash text-indigo-ink">
                       <tr>
@@ -630,12 +792,12 @@ export function EditorPage({ draftId }) {
                 </div>
               )}
             </section>
+            </div>
           </article>
 
           <aside
             data-no-print
-            className="grid gap-4 motion-safe:animate-arrive"
-            style={{ animationDelay: '130ms' }}
+            className="grid gap-4 lg:sticky lg:top-20"
             aria-label="Dictation and summary tools"
           >
             <section
@@ -646,28 +808,44 @@ export function EditorPage({ draftId }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <p className={`${kicker} !text-[#ccc7ff]`}>Live dictation</p>
-                {speech.transcript && speech.state === 'idle' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      speech.clear()
-                      setSampleNotice('')
-                    }}
-                    className="text-xs font-bold text-[#ccc7ff] underline hover:text-sheet"
-                  >
-                    Clear
-                  </button>
+                {speech.state === 'listening' ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#803a48]/80 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                    <span className="size-1.5 rounded-full bg-white motion-safe:animate-pulse" aria-hidden="true" />
+                    {formatTimer(speech.elapsedSeconds)}
+                  </span>
+                ) : (
+                  speech.transcript &&
+                  speech.state === 'idle' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        speech.clear()
+                        setSampleNotice('')
+                      }}
+                      className="text-xs font-bold text-[#ccc7ff] underline hover:text-sheet"
+                    >
+                      Clear
+                    </button>
+                  )
                 )}
               </div>
               <div className="mt-4 flex items-center gap-3">
                 <MicButton state={speech.state} onClick={speech.toggle} />
-                <div>
+                <div className="min-w-0 flex-1">
                   <span role="status" className="block text-sm font-bold">
-                    {micLabels[speech.state]}
+                    {micLabels[speech.state] || 'MIC READY'}
                   </span>
                   <span className="text-[11px] text-[#ccc7ff]">{preferredLang}</span>
                 </div>
               </div>
+              {speech.state === 'listening' && (
+                <div className="mt-3 rounded-xl bg-white/5 px-3 py-1.5 text-[#e1c9f2]">
+                  <Wave active className="justify-center" />
+                  <p className="mt-1 text-center text-[10px] tracking-[.08em] text-[#ccc7ff] uppercase">
+                    Visual recording indicator
+                  </p>
+                </div>
+              )}
               <p aria-live="polite" className="my-4 break-words text-sm leading-relaxed text-[#e0d9cb]">
                 {speech.live ||
                   speech.transcript ||
@@ -683,8 +861,8 @@ export function EditorPage({ draftId }) {
               )}
               <button
                 type="button"
-                disabled={speech.state === 'listening' || speech.state === 'processing'}
-                className={`${pill} border-[#aaa395] text-sheet hover:bg-[#47443d] disabled:cursor-not-allowed`}
+                disabled={speech.state === 'listening' || speech.state === 'processing' || speech.state === 'requesting'}
+                className={`${pill} border-[#aaa395] text-sheet hover:bg-[#47443d] disabled:cursor-not-allowed disabled:opacity-60`}
                 onClick={runSampleDictation}
               >
                 <Icon name="play" size={15} /> Sample dictation
@@ -783,6 +961,8 @@ export function EditorPage({ draftId }) {
           </aside>
         </div>
       </main>
+
+      <Toast message={toast?.message} tone={toast?.tone} onDismiss={() => setToast(null)} />
     </div>
   )
 }
