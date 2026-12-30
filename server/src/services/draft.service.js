@@ -1,61 +1,31 @@
-import { draftModel } from '../models/draft.model.js'
+import { documentRepository } from '../repositories/document.repository.js'
 import { getDocContentSignature, summarizeDocument } from './summary.service.js'
 
-function matchesSearch(draft, query) {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  const haystack = [
-    draft.title,
-    draft.intro,
-    draft.notes,
-    ...(draft.flow || []),
-    ...(draft.rows || []).flat(),
-  ]
-    .join(' ')
-    .toLowerCase()
-  return haystack.includes(q)
-}
-
 export const draftService = {
-  listByOwner(ownerId, { search = '', sort = 'updated' } = {}) {
-    let list = draftModel.findAllByOwner(ownerId)
-    if (search) {
-      list = list.filter((draft) => matchesSearch(draft, search))
-    }
-    list.sort((a, b) => {
-      if (sort === 'name') {
-        const nameA = a.title.trim() || 'Untitled Draft'
-        const nameB = b.title.trim() || 'Untitled Draft'
-        return nameA.localeCompare(nameB)
-      }
-      if (sort === 'created') {
-        return new Date(b.createdAt) - new Date(a.createdAt)
-      }
-      return new Date(b.updatedAt) - new Date(a.updatedAt)
-    })
-    return list
+  async listByOwner(ownerId, { search = '', sort = 'updated' } = {}) {
+    return documentRepository.listByOwner(ownerId, { search, sort })
   },
 
-  getById(ownerId, draftId) {
-    const draft = draftModel.findById(draftId)
+  async getById(ownerId, draftId) {
+    const draft = await documentRepository.findById(draftId)
     if (!draft || draft.ownerId !== ownerId) return null
     return draft
   },
 
-  create(ownerId, payload) {
-    return draftModel.create(ownerId, payload)
+  async create(ownerId, payload) {
+    return documentRepository.create(ownerId, payload)
   },
 
-  update(ownerId, draftId, updates) {
-    const existing = draftModel.findById(draftId)
+  async update(ownerId, draftId, updates) {
+    const existing = await documentRepository.findById(draftId)
     if (!existing || existing.ownerId !== ownerId) return null
-    return draftModel.update(draftId, updates)
+    return documentRepository.update(draftId, existing, updates)
   },
 
-  duplicate(ownerId, draftId) {
-    const source = draftModel.findById(draftId)
+  async duplicate(ownerId, draftId) {
+    const source = await documentRepository.findById(draftId)
     if (!source || source.ownerId !== ownerId) return null
-    return draftModel.create(ownerId, {
+    return documentRepository.create(ownerId, {
       title: `${source.title.trim() || 'Untitled Draft'} (Copy)`,
       intro: source.intro,
       notes: source.notes,
@@ -68,20 +38,57 @@ export const draftService = {
     })
   },
 
-  summarize(ownerId, draftId) {
-    const existing = draftModel.findById(draftId)
+  async summarize(ownerId, draftId) {
+    const existing = await documentRepository.findById(draftId)
     if (!existing || existing.ownerId !== ownerId) return null
     const summary = {
       signature: getDocContentSignature(existing),
       data: summarizeDocument(existing),
     }
-    const updated = draftModel.update(draftId, { summary })
+    const updated = await documentRepository.update(draftId, existing, { summary })
     return { draft: updated, summary }
   },
 
-  remove(ownerId, draftId) {
-    const existing = draftModel.findById(draftId)
+  async remove(ownerId, draftId) {
+    const existing = await documentRepository.findById(draftId)
     if (!existing || existing.ownerId !== ownerId) return false
-    return draftModel.remove(draftId)
+    return documentRepository.remove(draftId)
+  },
+
+  async listVersions(ownerId, draftId) {
+    const existing = await documentRepository.findById(draftId)
+    if (!existing || existing.ownerId !== ownerId) return null
+    return documentRepository.listVersions(draftId)
+  },
+
+  async createVersion(ownerId, draftId) {
+    const existing = await documentRepository.findById(draftId)
+    if (!existing || existing.ownerId !== ownerId) return null
+    return documentRepository.createVersion(existing)
+  },
+
+  async restoreVersion(ownerId, draftId, versionId) {
+    const existing = await documentRepository.findById(draftId)
+    if (!existing || existing.ownerId !== ownerId) return null
+
+    const version = await documentRepository.findVersion(draftId, versionId)
+    if (!version) return null
+
+    // Snapshot the current state before restoring so no work is lost.
+    await documentRepository.createVersion(existing)
+
+    const snap = version.snapshot
+    const restored = await documentRepository.update(draftId, existing, {
+      title: snap.title,
+      intro: snap.intro,
+      notes: snap.notes,
+      flow: snap.flow,
+      columns: snap.columns,
+      rows: snap.rows,
+      layout: snap.layout,
+      font: snap.font,
+      summary: snap.summary ?? null,
+    })
+    return { draft: restored, restoredFromVersion: version.versionNumber }
   },
 }

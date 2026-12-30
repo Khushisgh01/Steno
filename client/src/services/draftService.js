@@ -197,4 +197,21 @@ export const draftService = {
     await apiClient.delete(`/drafts/${encodeURIComponent(draftId)}`)
     return { ok: true }
   },
+
+  async listVersionsApi(draftId) {
+    const res = await apiClient.get(`/drafts/${encodeURIComponent(draftId)}/versions`)
+    return res.data?.versions || []
+  },
+
+  async createVersionApi(draftId) {
+    const res = await apiClient.post(`/drafts/${encodeURIComponent(draftId)}/versions`)
+    return res.data?.version || null
+  },
+
+  async restoreVersionApi(draftId, versionId) {
+    const res = await apiClient.post(
+      `/drafts/${encodeURIComponent(draftId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    )
+    return res.data || null
+  },
 }

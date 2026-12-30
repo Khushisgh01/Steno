@@ -1,5 +1,5 @@
-import { draftModel } from '../models/draft.model.js'
 import { templateModel } from '../models/template.model.js'
+import { documentRepository } from '../repositories/document.repository.js'
 
 export const templateService = {
   listAll() {
@@ -10,10 +10,10 @@ export const templateService = {
     return templateModel.findById(id)
   },
 
-  useTemplate(ownerId, templateId, overrides = {}) {
+  async useTemplate(ownerId, templateId, overrides = {}) {
     const template = templateModel.findById(templateId)
     if (!template) return null
-    return draftModel.create(ownerId, {
+    return documentRepository.create(ownerId, {
       ...template.doc,
       flow: [...(template.doc.flow || [])],
       columns: [...(template.doc.columns || ['No.', 'Section', 'Status'])],

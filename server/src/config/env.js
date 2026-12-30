@@ -28,6 +28,9 @@ const clientOrigins = (
   .map((origin) => origin.trim())
   .filter(Boolean)
 
+const databaseUrl = (process.env.DATABASE_URL || '').trim()
+const pgSsl = String(process.env.PG_SSL || 'false').toLowerCase() === 'true'
+
 export const env = {
   nodeEnv,
   isProduction,
@@ -40,4 +43,8 @@ export const env = {
   tokenTtlSeconds: toPositiveInt(process.env.TOKEN_TTL_SECONDS, 604800, 'TOKEN_TTL_SECONDS'),
   resetTokenTtlMs: toPositiveInt(process.env.RESET_TOKEN_TTL_MS, 900000, 'RESET_TOKEN_TTL_MS'),
   logLevel: process.env.LOG_LEVEL || 'info',
+  databaseUrl,
+  pgSsl,
+  pgPoolMax: toPositiveInt(process.env.PG_POOL_MAX, 10, 'PG_POOL_MAX'),
+  isDatabaseConfigured: Boolean(databaseUrl),
 }

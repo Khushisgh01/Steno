@@ -85,6 +85,9 @@ All draft routes require `Authorization: Bearer <token>`.
 | `DELETE` | `/drafts/:id` | Bearer + Owner | Delete a draft |
 | `POST` | `/drafts/:id/duplicate` | Bearer + Owner | Duplicate an existing draft |
 | `POST` | `/drafts/:id/summarize` | Bearer + Owner | Run extractive summary on draft |
+| `GET` | `/drafts/:id/versions` | Bearer + Owner | List saved version snapshots (newest first) |
+| `POST` | `/drafts/:id/versions` | Bearer + Owner | Create a new version snapshot |
+| `POST` | `/drafts/:id/versions/:versionId/restore` | Bearer + Owner | Restore draft from a snapshot (auto-saves current state first) |
 
 ### Templates (`/api/v1/templates`)
 

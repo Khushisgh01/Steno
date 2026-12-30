@@ -18,7 +18,7 @@ export const templateController = {
   }),
 
   use: asyncHandler(async (req, res) => {
-    const draft = templateService.useTemplate(req.user.id, req.params.id, req.body || {})
+    const draft = await templateService.useTemplate(req.user.id, req.params.id, req.body || {})
     if (!draft) {
       throw ApiError.notFound('Template not found.')
     }
