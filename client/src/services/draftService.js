@@ -9,13 +9,11 @@ import {
   summarizeDocument,
 } from '@/models/docUtils'
 import { STORAGE_KEYS, generateId, readJson, removeKey, writeJson } from '@/models/storage'
+import { apiClient } from '@/services/apiClient'
 
 /**
- * Frontend localStorage draft persistence service scoped per mock user ID.
- * Ready to swap with backend REST/RPC endpoints later without rewriting UI code.
- *
- * Notice: Browser-based per-user key separation is for simulated workspace UX only;
- * it does not provide real security or multi-user access control.
+ * Draft persistence service backed by the Steno Express REST API
+ * with localStorage cache helpers for synchronous UI state & offline fallback.
  */
 
 function getUserDraftsKey(userId) {
@@ -157,5 +155,46 @@ export const draftService = {
     const existing = this.loadUserDrafts(userId)
     const next = existing.filter((d) => d.id !== draftId)
     return this.saveUserDrafts(userId, next)
+  },
+
+  // --- REST API methods (Node.js / Express.js backend) ---
+
+  async fetchDrafts({ search = '', sort = 'updated' } = {}) {
+    const params = new URLSearchParams()
+    if (search) params.set('search', search)
+    if (sort) params.set('sort', sort)
+    const qs = params.toString()
+    const res = await apiClient.get(`/drafts${qs ? `?${qs}` : ''}`)
+    return res.data?.drafts || []
+  },
+
+  async fetchDraftById(draftId) {
+    const res = await apiClient.get(`/drafts/${encodeURIComponent(draftId)}`)
+    return res.data?.draft || null
+  },
+
+  async createDraftApi(payload = {}) {
+    const res = await apiClient.post('/drafts', payload)
+    return res.data?.draft || null
+  },
+
+  async updateDraftApi(draftId, updates = {}) {
+    const res = await apiClient.patch(`/drafts/${encodeURIComponent(draftId)}`, updates)
+    return res.data?.draft || null
+  },
+
+  async duplicateDraftApi(draftId) {
+    const res = await apiClient.post(`/drafts/${encodeURIComponent(draftId)}/duplicate`)
+    return res.data?.draft || null
+  },
+
+  async summarizeDraftApi(draftId) {
+    const res = await apiClient.post(`/drafts/${encodeURIComponent(draftId)}/summarize`)
+    return res.data || null
+  },
+
+  async deleteDraftApi(draftId) {
+    await apiClient.delete(`/drafts/${encodeURIComponent(draftId)}`)
+    return { ok: true }
   },
 }

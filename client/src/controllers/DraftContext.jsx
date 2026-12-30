@@ -127,6 +127,23 @@ export function DraftProvider({ children }) {
     setLoadedForUserId(userId)
     setSaveState('saved')
     setSaveError('')
+
+    let cancelled = false
+    draftService
+      .fetchDrafts()
+      .then((remoteDrafts) => {
+        if (cancelled || activeUserIdRef.current !== userId) return
+        setDrafts(remoteDrafts)
+        draftsRef.current = remoteDrafts
+        draftService.saveUserDrafts(userId, remoteDrafts)
+      })
+      .catch(() => {
+        // Keep local cache if backend API is temporarily unreachable.
+      })
+
+    return () => {
+      cancelled = true
+    }
   }, [userId, flushPendingSaves])
 
   const ensureHistory = useCallback((draft) => {

@@ -1,5 +1,6 @@
 import { draftModel } from '../models/draft.model.js'
 import { sanitizeUser, userModel, verifyPassword } from '../models/user.model.js'
+import { revokeAuthToken, signAuthToken } from '../utils/token.js'
 
 export const authService = {
   register({ fullName, displayName, email, password }) {
@@ -7,15 +8,23 @@ export const authService = {
       return { error: 'An account with this email already exists.', status: 409 }
     }
     const created = userModel.create({ fullName, displayName, email, password })
-    return { user: sanitizeUser(created) }
+    const user = sanitizeUser(created)
+    const token = signAuthToken(user)
+    return { user, token }
   },
 
   login({ email, password }) {
-    const user = userModel.findByEmail(email)
-    if (!user || !verifyPassword(password, user.passwordHash)) {
+    const userRecord = userModel.findByEmail(email)
+    if (!userRecord || !verifyPassword(password, userRecord.passwordHash)) {
       return { error: 'Invalid email or password.', status: 401 }
     }
-    return { user: sanitizeUser(user) }
+    const user = sanitizeUser(userRecord)
+    const token = signAuthToken(user)
+    return { user, token }
+  },
+
+  logout(tokenPayload) {
+    revokeAuthToken(tokenPayload)
   },
 
   getProfile(userId) {

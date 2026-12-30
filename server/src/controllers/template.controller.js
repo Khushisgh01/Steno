@@ -1,37 +1,27 @@
-import { DEMO_USER_ID } from '../models/user.model.js'
 import { templateService } from '../services/template.service.js'
-
-// Temporary until Task 8 (authentication middleware) sets req.user.
-function resolveActiveUserId(req) {
-  return req.user?.id || req.headers['x-user-id'] || DEMO_USER_ID
-}
+import { ApiError } from '../utils/ApiError.js'
+import { ApiResponse } from '../utils/ApiResponse.js'
+import { asyncHandler } from '../utils/asyncHandler.js'
 
 export const templateController = {
-  list(_req, res) {
+  list: asyncHandler(async (_req, res) => {
     const templates = templateService.listAll()
-    return res.status(200).json({
-      success: true,
-      data: { templates, count: templates.length },
-    })
-  },
+    return ApiResponse.send(res, 200, { templates, count: templates.length })
+  }),
 
-  getById(req, res) {
+  getById: asyncHandler(async (req, res) => {
     const template = templateService.getById(req.params.id)
     if (!template) {
-      return res.status(404).json({ success: false, message: 'Template not found.' })
+      throw ApiError.notFound('Template not found.')
     }
-    return res.status(200).json({ success: true, data: { template } })
-  },
+    return ApiResponse.send(res, 200, { template })
+  }),
 
-  use(req, res) {
-    const draft = templateService.useTemplate(
-      resolveActiveUserId(req),
-      req.params.id,
-      req.body || {},
-    )
+  use: asyncHandler(async (req, res) => {
+    const draft = templateService.useTemplate(req.user.id, req.params.id, req.body || {})
     if (!draft) {
-      return res.status(404).json({ success: false, message: 'Template not found.' })
+      throw ApiError.notFound('Template not found.')
     }
-    return res.status(201).json({ success: true, data: { draft } })
-  },
+    return ApiResponse.send(res, 201, { draft })
+  }),
 }

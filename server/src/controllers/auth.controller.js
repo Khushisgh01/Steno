@@ -1,134 +1,92 @@
-import { DEMO_USER_ID } from '../models/user.model.js'
 import { authService } from '../services/auth.service.js'
-
-// Temporary until Task 8 (authentication middleware) sets req.user.
-function resolveActiveUserId(req) {
-  return req.user?.id || req.headers['x-user-id'] || DEMO_USER_ID
-}
+import { ApiError } from '../utils/ApiError.js'
+import { ApiResponse } from '../utils/ApiResponse.js'
+import { asyncHandler } from '../utils/asyncHandler.js'
 
 export const authController = {
-  register(req, res) {
-    const { fullName, displayName, email, password } = req.body || {}
-    if (!fullName || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'fullName, email, and password are required.',
-      })
-    }
+  register: asyncHandler(async (req, res) => {
+    const { fullName, displayName, email, password } = req.body
     const result = authService.register({ fullName, displayName, email, password })
     if (result.error) {
-      return res.status(result.status).json({ success: false, message: result.error })
+      throw new ApiError(result.status, result.error)
     }
-    return res.status(201).json({ success: true, data: { user: result.user } })
-  },
+    return ApiResponse.send(
+      res,
+      201,
+      { user: result.user, token: result.token },
+      'Account created successfully.',
+    )
+  }),
 
-  login(req, res) {
-    const { email, password } = req.body || {}
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'email and password are required.',
-      })
-    }
+  login: asyncHandler(async (req, res) => {
+    const { email, password } = req.body
     const result = authService.login({ email, password })
     if (result.error) {
-      return res.status(result.status).json({ success: false, message: result.error })
+      throw new ApiError(result.status, result.error)
     }
-    return res.status(200).json({ success: true, data: { user: result.user } })
-  },
+    return ApiResponse.send(res, 200, { user: result.user, token: result.token })
+  }),
 
-  logout(_req, res) {
-    return res.status(200).json({ success: true, message: 'Signed out successfully.' })
-  },
+  logout: asyncHandler(async (req, res) => {
+    authService.logout(req.tokenPayload)
+    return ApiResponse.send(res, 200, null, 'Signed out successfully.')
+  }),
 
-  forgotPassword(req, res) {
-    const { email } = req.body || {}
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'email is required.' })
-    }
+  forgotPassword: asyncHandler(async (req, res) => {
+    const { email } = req.body
     const result = authService.requestPasswordReset(email)
-    return res.status(200).json({ success: true, data: result })
-  },
+    return ApiResponse.send(res, 200, result)
+  }),
 
-  resetPassword(req, res) {
-    const { token, newPassword } = req.body || {}
-    if (!token || !newPassword) {
-      return res.status(400).json({
-        success: false,
-        message: 'token and newPassword are required.',
-      })
-    }
+  resetPassword: asyncHandler(async (req, res) => {
+    const { token, newPassword } = req.body
     const result = authService.resetPassword({ token, newPassword })
     if (result.error) {
-      return res.status(result.status).json({ success: false, message: result.error })
+      throw new ApiError(result.status, result.error)
     }
-    return res.status(200).json({
-      success: true,
-      message: 'Password has been reset.',
-      data: { user: result.user },
-    })
-  },
+    return ApiResponse.send(res, 200, { user: result.user }, 'Password has been reset.')
+  }),
 
-  getMe(req, res) {
-    const user = authService.getProfile(resolveActiveUserId(req))
+  getMe: asyncHandler(async (req, res) => {
+    const user = authService.getProfile(req.user.id)
     if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found.' })
+      throw ApiError.notFound('User not found.')
     }
-    return res.status(200).json({ success: true, data: { user } })
-  },
+    return ApiResponse.send(res, 200, { user })
+  }),
 
-  updateMe(req, res) {
-    const user = authService.updateProfile(resolveActiveUserId(req), req.body || {})
+  updateMe: asyncHandler(async (req, res) => {
+    const user = authService.updateProfile(req.user.id, req.body || {})
     if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found.' })
+      throw ApiError.notFound('User not found.')
     }
-    return res.status(200).json({ success: true, data: { user } })
-  },
+    return ApiResponse.send(res, 200, { user })
+  }),
 
-  changeEmail(req, res) {
-    const { newEmail } = req.body || {}
-    if (!newEmail) {
-      return res.status(400).json({ success: false, message: 'newEmail is required.' })
-    }
-    const result = authService.changeEmail(resolveActiveUserId(req), newEmail)
+  changeEmail: asyncHandler(async (req, res) => {
+    const { newEmail } = req.body
+    const result = authService.changeEmail(req.user.id, newEmail)
     if (result.error) {
-      return res.status(result.status).json({ success: false, message: result.error })
+      throw new ApiError(result.status, result.error)
     }
-    return res.status(200).json({ success: true, data: { user: result.user } })
-  },
+    return ApiResponse.send(res, 200, { user: result.user })
+  }),
 
-  changePassword(req, res) {
-    const { currentPassword, newPassword } = req.body || {}
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({
-        success: false,
-        message: 'currentPassword and newPassword are required.',
-      })
-    }
-    const result = authService.changePassword(
-      resolveActiveUserId(req),
-      currentPassword,
-      newPassword,
-    )
+  changePassword: asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = req.body
+    const result = authService.changePassword(req.user.id, currentPassword, newPassword)
     if (result.error) {
-      return res.status(result.status).json({ success: false, message: result.error })
+      throw new ApiError(result.status, result.error)
     }
-    return res.status(200).json({
-      success: true,
-      message: 'Password updated successfully.',
-      data: { user: result.user },
-    })
-  },
+    return ApiResponse.send(res, 200, { user: result.user }, 'Password updated successfully.')
+  }),
 
-  deleteMe(req, res) {
-    const result = authService.deleteAccount(resolveActiveUserId(req))
+  deleteMe: asyncHandler(async (req, res) => {
+    const result = authService.deleteAccount(req.user.id)
     if (!result) {
-      return res.status(404).json({ success: false, message: 'User not found.' })
+      throw ApiError.notFound('User not found.')
     }
-    return res.status(200).json({
-      success: true,
-      message: 'Account and associated drafts deleted.',
-      data: result,
-    })
-  },
+    authService.logout(req.tokenPayload)
+    return ApiResponse.send(res, 200, result, 'Account and associated drafts deleted.')
+  }),
 }

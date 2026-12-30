@@ -1,9 +1,14 @@
 import express from 'express'
 import { corsMiddleware } from './config/cors.js'
 import { env } from './config/env.js'
+import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js'
+import { requestLogger } from './middlewares/logger.middleware.js'
 import apiRoutes from './routes/index.js'
 
 const app = express()
+
+// Attach request ID and structured request logging.
+app.use(requestLogger)
 
 // Enforce strict CORS allowlist before parsing bodies or handling routes.
 app.use(corsMiddleware)
@@ -19,6 +24,7 @@ app.get('/', (_req, res) => {
     environment: env.nodeEnv,
     version: 'v1',
     endpoints: {
+      health: `${env.apiPrefix}/health`,
       auth: `${env.apiPrefix}/auth`,
       drafts: `${env.apiPrefix}/drafts`,
       templates: `${env.apiPrefix}/templates`,
@@ -29,5 +35,11 @@ app.get('/', (_req, res) => {
 
 // Versioned REST API routes.
 app.use(env.apiPrefix, apiRoutes)
+
+// 404 handler for unmatched routes.
+app.use(notFoundHandler)
+
+// Centralized error handler.
+app.use(errorHandler)
 
 export default app

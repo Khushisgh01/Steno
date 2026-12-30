@@ -21,7 +21,9 @@ if (isProduction && (!tokenSecret || tokenSecret === 'change-me-in-production'))
   throw new Error('TOKEN_SECRET must be set to a strong value when NODE_ENV=production')
 }
 
-const clientOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+const clientOrigins = (
+  process.env.CLIENT_ORIGIN || 'http://localhost:5173,http://localhost:8443'
+)
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean)
