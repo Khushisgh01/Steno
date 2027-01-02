@@ -1,8 +1,6 @@
 import crypto from 'node:crypto'
 import { env } from '../config/env.js'
 
-export const DEMO_USER_ID = 'user_demo'
-
 const DEFAULT_PREFERENCES = {
   defaultLayout: 'Plain paper',
   defaultFont: 'courier',
@@ -32,6 +30,9 @@ export function sanitizeUser(record) {
     displayName: record.displayName || record.fullName,
     email: record.email,
     role: record.role || 'user',
+    authProvider: record.authProvider || 'email',
+    emailVerified: Boolean(record.emailVerified),
+    emailVerifiedAt: record.emailVerifiedAt || null,
     avatarUrl: record.avatarUrl || '',
     preferences: { ...DEFAULT_PREFERENCES, ...(record.preferences || {}) },
     createdAt: record.createdAt,
@@ -39,23 +40,9 @@ export function sanitizeUser(record) {
   }
 }
 
-// In-memory stores (replaceable with MongoDB/PostgreSQL later).
+// In-memory fallback stores when DATABASE_URL is not configured.
 const users = new Map()
 const resetTokens = new Map() // token -> { userId, email, expiresAt }
-
-const now = new Date().toISOString()
-users.set(DEMO_USER_ID, {
-  id: DEMO_USER_ID,
-  fullName: 'Demo Writer',
-  displayName: 'Demo',
-  email: 'demo@steno.app',
-  passwordHash: hashPassword('password123'),
-  role: 'user',
-  avatarUrl: '',
-  preferences: { ...DEFAULT_PREFERENCES },
-  createdAt: now,
-  updatedAt: now,
-})
 
 export const userModel = {
   findById(id) {
@@ -79,6 +66,8 @@ export const userModel = {
       email: String(email || '').trim().toLowerCase(),
       passwordHash: hashPassword(password),
       role,
+      emailVerified: false,
+      emailVerifiedAt: null,
       avatarUrl: '',
       preferences: { ...DEFAULT_PREFERENCES },
       createdAt: ts,

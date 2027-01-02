@@ -1,5 +1,4 @@
 import crypto from 'node:crypto'
-import { DEMO_USER_ID } from './user.model.js'
 
 export const DEFAULT_LAYOUT = 'Plain paper'
 export const DEFAULT_FONT = 'courier'
@@ -14,31 +13,8 @@ function normalizeRows(rows) {
   ])
 }
 
-// In-memory store (replaceable with MongoDB/PostgreSQL later).
+// In-memory fallback store when DATABASE_URL is not configured.
 const drafts = new Map()
-
-// Seed one sample draft belonging to the demo user.
-const seedNow = new Date().toISOString()
-drafts.set('draft_welcome', {
-  id: 'draft_welcome',
-  ownerId: DEMO_USER_ID,
-  title: 'Slow Morning Issue',
-  intro: 'A calm guide for our first edition.',
-  notes:
-    'Open with a short letter on slower starts to the week.\nShare three curated picks worth making time for.',
-  flow: ['Outline', 'Draft', 'Review', 'Publish'],
-  columns: [...DEFAULT_COLUMNS],
-  rows: [
-    ['01', 'Opening Letter', 'Drafted'],
-    ['02', 'Three Picks', 'In progress'],
-    ['03', 'Weekend Prompt', 'Planned'],
-  ],
-  layout: 'Cream',
-  font: 'fraunces',
-  summary: null,
-  createdAt: seedNow,
-  updatedAt: seedNow,
-})
 
 export const draftModel = {
   findAllByOwner(ownerId) {

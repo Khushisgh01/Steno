@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { SESSION_EXPIRED_EVENT } from '@/services/apiClient'
 import { authService } from '@/services/authService'
 
 const AuthContext = createContext(null)
@@ -26,6 +27,14 @@ export function AuthProvider({ children }) {
     return () => {
       active = false
     }
+  }, [])
+
+  useEffect(() => {
+    function handleSessionExpired() {
+      setUser(null)
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
   }, [])
 
   const registerBeforeLogout = useCallback((fn) => {
@@ -125,13 +134,22 @@ export function AuthProvider({ children }) {
     return authService.resetPassword(payload)
   }, [])
 
+  const verifyEmail = useCallback(async (token) => {
+    const result = await authService.verifyEmail(token)
+    if (result.ok && result.user) setUser(result.user)
+    return result
+  }, [])
+
+  const resendVerification = useCallback(async () => {
+    return authService.resendVerification()
+  }, [])
+
   const value = useMemo(
     () => ({
       user,
       isAuthenticated: Boolean(user),
       isLoading,
       rememberSession,
-      demoEmail: authService.demoHint.email,
       login,
       loginWithProvider,
       register,
@@ -143,6 +161,8 @@ export function AuthProvider({ children }) {
       deleteAccount,
       requestPasswordReset,
       resetPassword,
+      verifyEmail,
+      resendVerification,
       registerBeforeLogout,
     }),
     [
@@ -160,6 +180,8 @@ export function AuthProvider({ children }) {
       deleteAccount,
       requestPasswordReset,
       resetPassword,
+      verifyEmail,
+      resendVerification,
       registerBeforeLogout,
     ],
   )

@@ -1,5 +1,8 @@
 const TOKEN_STORAGE_KEY = 'steno_auth_token'
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
+export const SESSION_EXPIRED_EVENT = 'steno:session-expired'
+
+let refreshPromise = null
 
 export function getAuthToken() {
   return (
@@ -35,8 +38,36 @@ export class ApiClientError extends Error {
   }
 }
 
+async function refreshAccessToken() {
+  if (refreshPromise) return refreshPromise
+
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok || !payload?.data?.token) {
+        clearAuthToken()
+        window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT))
+        return null
+      }
+      setAuthToken(payload.data.token, isRememberedSession())
+      return payload.data.token
+    } catch {
+      return null
+    } finally {
+      refreshPromise = null
+    }
+  })()
+
+  return refreshPromise
+}
+
 export async function apiRequest(path, options = {}) {
-  const { method = 'GET', body, headers = {}, auth = true } = options
+  const { method = 'GET', body, headers = {}, auth = true, _retried = false } = options
   const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
 
   const requestHeaders = {
@@ -68,6 +99,14 @@ export async function apiRequest(path, options = {}) {
       status: 0,
       errors: [err?.message || 'Network error'],
     })
+  }
+
+  // Attempt silent refresh once on 401 for authenticated requests.
+  if (response.status === 401 && auth && !_retried && !path.startsWith('/auth/refresh')) {
+    const nextToken = await refreshAccessToken()
+    if (nextToken) {
+      return apiRequest(path, { ...options, _retried: true })
+    }
   }
 
   const contentType = response.headers.get('content-type') || ''

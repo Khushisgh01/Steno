@@ -33,7 +33,7 @@ export function authorizeOwner(resolveOwnerId) {
       return next()
     }
     const ownerId = resolveOwnerId(req)
-    if (ownerId && ownerId !== req.user.id) {
+    if (!ownerId || ownerId !== req.user.id) {
       return next(ApiError.forbidden('You do not have permission to access this resource.'))
     }
     return next()
