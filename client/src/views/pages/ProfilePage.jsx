@@ -9,7 +9,7 @@ import { formatShortDate } from '@/models/docUtils'
 import { validateDisplayName, validateFullName } from '@/models/validation'
 
 export function ProfilePage() {
-  const { user, updateProfile } = useAuth()
+  const { user, updateProfile, verifyEmail, resendVerification } = useAuth()
   const { drafts } = useDrafts()
 
   const [fullName, setFullName] = useState(user?.fullName || '')
@@ -17,6 +17,8 @@ export function ProfilePage() {
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState(null) // { type: 'success' | 'error', message: string }
   const [saving, setSaving] = useState(false)
+  const [verifyTokenInput, setVerifyTokenInput] = useState('')
+  const [verifying, setVerifying] = useState(false)
 
   useEffect(() => {
     setFullName(user?.fullName || '')
@@ -58,6 +60,41 @@ export function ProfilePage() {
     }
 
     setStatus({ type: 'success', message: 'Profile updated.' })
+  }
+
+  async function handleResendVerification() {
+    setStatus(null)
+    setVerifying(true)
+    const result = await resendVerification()
+    setVerifying(false)
+    if (!result.ok) {
+      setStatus({ type: 'error', message: result.error || 'Could not generate verification token.' })
+      return
+    }
+    if (result.verificationToken) {
+      setVerifyTokenInput(result.verificationToken)
+      setStatus({
+        type: 'success',
+        message: 'Verification token generated below. Click "Verify email" to confirm.',
+      })
+    } else {
+      setStatus({ type: 'success', message: result.message || 'Verification instructions sent.' })
+    }
+  }
+
+  async function handleVerifyEmail(event) {
+    event.preventDefault()
+    if (!verifyTokenInput.trim()) return
+    setStatus(null)
+    setVerifying(true)
+    const result = await verifyEmail(verifyTokenInput.trim())
+    setVerifying(false)
+    if (!result.ok) {
+      setStatus({ type: 'error', message: result.error || 'Invalid or expired verification token.' })
+      return
+    }
+    setVerifyTokenInput('')
+    setStatus({ type: 'success', message: 'Your email address is now verified.' })
   }
 
   return (
@@ -144,9 +181,20 @@ export function ProfilePage() {
             </div>
 
             <div>
-              <label htmlFor="profile-email" className="mb-1.5 block text-xs font-bold tracking-[.08em] text-ink uppercase">
-                Email address
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label htmlFor="profile-email" className="block text-xs font-bold tracking-[.08em] text-ink uppercase">
+                  Email address
+                </label>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-[.06em] uppercase ${
+                    user?.emailVerified
+                      ? 'bg-wash text-indigo-ink'
+                      : 'bg-[#f5dce0] text-[#6b2f3b]'
+                  }`}
+                >
+                  {user?.emailVerified ? 'Verified' : 'Unverified'}
+                </span>
+              </div>
               <input
                 id="profile-email"
                 type="email"
@@ -161,6 +209,41 @@ export function ProfilePage() {
                 </Link>
                 .
               </p>
+              {!user?.emailVerified && (
+                <div className="mt-3 rounded-xl border border-rule bg-paper p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted">
+                      Verify your email address to secure account recovery.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={verifying}
+                      onClick={handleResendVerification}
+                      className={`${secondary} !py-1.5 !text-xs`}
+                    >
+                      {verifying ? 'Sending…' : 'Send verification token'}
+                    </button>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      value={verifyTokenInput}
+                      onChange={(e) => setVerifyTokenInput(e.target.value)}
+                      placeholder="Paste verification token"
+                      aria-label="Email verification token"
+                      className={`${fieldClass} flex-1 !py-1.5 !text-xs`}
+                    />
+                    <button
+                      type="button"
+                      disabled={verifying || !verifyTokenInput.trim()}
+                      onClick={handleVerifyEmail}
+                      className={`${primary} !py-1.5 !text-xs`}
+                    >
+                      Verify email
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-2">
@@ -183,13 +266,7 @@ export function ProfilePage() {
             <div className="rounded-xl border border-rule bg-paper p-3.5">
               <dt className="text-xs font-bold tracking-[.08em] text-muted uppercase">Sign-in method</dt>
               <dd className="mt-1 font-bold text-ink">
-                {user?.provider === 'google'
-                  ? 'Google (simulated)'
-                  : user?.provider === 'github'
-                    ? 'GitHub (simulated)'
-                    : user?.provider === 'linkedin'
-                      ? 'LinkedIn (simulated)'
-                      : 'Email (simulated)'}
+                {user?.authProvider === 'google' ? 'Google OAuth2' : 'Email & Password (JWT)'}
               </dd>
             </div>
             <div className="rounded-xl border border-rule bg-paper p-3.5">
@@ -201,9 +278,6 @@ export function ProfilePage() {
               <dd className="mt-1 font-bold text-ink">{drafts.length}</dd>
             </div>
           </dl>
-          <p className="mt-4 text-xs leading-relaxed text-muted">
-            Profile details are stored only in this browser until backend authentication is connected.
-          </p>
         </section>
       </main>
     </div>

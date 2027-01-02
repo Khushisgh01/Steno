@@ -10,17 +10,23 @@ import { STORAGE_KEYS, removeKey } from '@/models/storage'
 /**
  * Frontend authentication service connected to the Steno Node.js/Express REST API.
  */
-const DEMO_USER_EMAIL = 'demo@steno.app'
-
 export const authService = {
-  demoHint: {
-    email: DEMO_USER_EMAIL,
-  },
 
   async getCurrentSession() {
-    const token = getAuthToken()
-    if (!token) return null
     try {
+      let token = getAuthToken()
+      if (!token) {
+        // Try silent refresh via HttpOnly cookie when access token isn't in storage.
+        const refreshRes = await apiClient.post('/auth/refresh', undefined, { auth: false })
+        if (refreshRes.data?.token) {
+          setAuthToken(refreshRes.data.token, true)
+          return {
+            user: refreshRes.data.user,
+            remember: true,
+          }
+        }
+        return null
+      }
       const res = await apiClient.get('/auth/me')
       if (!res.data?.user) {
         clearAuthToken()
@@ -40,11 +46,15 @@ export const authService = {
     try {
       const res = await apiClient.post(
         '/auth/register',
-        { fullName, displayName, email, password },
+        { fullName, displayName, email, password, remember },
         { auth: false },
       )
       setAuthToken(res.data?.token, remember)
-      return { ok: true, user: res.data.user }
+      return {
+        ok: true,
+        user: res.data.user,
+        verificationToken: res.data?.verificationToken || null,
+      }
     } catch (err) {
       return { ok: false, error: err.message }
     }
@@ -52,7 +62,7 @@ export const authService = {
 
   async login({ email, password, remember = true }) {
     try {
-      const res = await apiClient.post('/auth/login', { email, password }, { auth: false })
+      const res = await apiClient.post('/auth/login', { email, password, remember }, { auth: false })
       setAuthToken(res.data?.token, remember)
       return { ok: true, user: res.data.user }
     } catch (err) {
@@ -60,11 +70,15 @@ export const authService = {
     }
   },
 
-  async loginWithProvider(_provider) {
-    return {
-      ok: false,
-      error: 'Social sign-in is not yet enabled on the backend API.',
+  async loginWithProvider(provider) {
+    if (provider !== 'google') {
+      return {
+        ok: false,
+        error: 'Only Google sign-in is enabled.',
+      }
     }
+    window.location.assign(`${apiClient.baseUrl}/auth/google`)
+    return { ok: true, redirecting: true }
   },
 
   async logout() {
@@ -123,10 +137,37 @@ export const authService = {
     }
   },
 
+  async verifyEmail(token) {
+    try {
+      const res = await apiClient.post('/auth/verify-email', { token }, { auth: false })
+      return { ok: true, user: res.data?.user }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
+  },
+
+  async resendVerification() {
+    try {
+      const res = await apiClient.post('/auth/resend-verification')
+      return {
+        ok: true,
+        alreadyVerified: Boolean(res.data?.alreadyVerified),
+        verificationToken: res.data?.verificationToken || null,
+        message: res.data?.message || '',
+      }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
+  },
+
   async changeEmail(_userId, newEmail) {
     try {
       const res = await apiClient.post('/auth/change-email', { newEmail })
-      return { ok: true, user: res.data.user }
+      return {
+        ok: true,
+        user: res.data.user,
+        verificationToken: res.data?.verificationToken || null,
+      }
     } catch (err) {
       return { ok: false, error: err.message }
     }

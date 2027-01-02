@@ -56,6 +56,14 @@ export const authValidator = {
     return errors
   },
 
+  verifyEmail(body) {
+    const errors = []
+    if (!isNonEmptyString(body.token)) {
+      errors.push('token is required.')
+    }
+    return errors
+  },
+
   updateProfile(body) {
     const errors = []
     if (body.fullName !== undefined && !isNonEmptyString(body.fullName)) {

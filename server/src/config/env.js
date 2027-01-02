@@ -40,8 +40,20 @@ export const env = {
   jsonBodyLimit: process.env.JSON_BODY_LIMIT || '1mb',
   clientOrigins,
   tokenSecret: tokenSecret || 'steno-dev-fallback-secret',
-  tokenTtlSeconds: toPositiveInt(process.env.TOKEN_TTL_SECONDS, 604800, 'TOKEN_TTL_SECONDS'),
+  tokenTtlSeconds: toPositiveInt(process.env.TOKEN_TTL_SECONDS, 900, 'TOKEN_TTL_SECONDS'),
+  refreshTokenTtlMs: toPositiveInt(
+    process.env.REFRESH_TOKEN_TTL_MS,
+    604800000,
+    'REFRESH_TOKEN_TTL_MS',
+  ),
   resetTokenTtlMs: toPositiveInt(process.env.RESET_TOKEN_TTL_MS, 900000, 'RESET_TOKEN_TTL_MS'),
+  verifyTokenTtlMs: toPositiveInt(process.env.VERIFY_TOKEN_TTL_MS, 86400000, 'VERIFY_TOKEN_TTL_MS'),
+  refreshCookieName: process.env.REFRESH_COOKIE_NAME || 'steno_refresh_token',
+  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+  googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET || '').trim(),
+  googleRedirectUri: (
+    process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5000/api/v1/auth/google/callback'
+  ).trim(),
   logLevel: process.env.LOG_LEVEL || 'info',
   databaseUrl,
   pgSsl,

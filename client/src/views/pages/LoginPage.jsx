@@ -7,19 +7,20 @@ import { Icon, fieldClass, primary } from '@/views/components/ui'
 import { validateEmail } from '@/models/validation'
 
 export function LoginPage() {
-  const { login, loginWithProvider, isAuthenticated, demoEmail } = useAuth()
+  const { login, loginWithProvider, isAuthenticated } = useAuth()
   const { navigate, search } = useRouter()
 
   const params = new URLSearchParams(search)
   const nextPath = params.get('next') || '/workspace'
   const resetSuccess = params.get('reset') === '1'
+  const oauthError = params.get('oauth_error') || ''
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState({})
-  const [formError, setFormError] = useState('')
+  const [formError, setFormError] = useState(oauthError)
   const [submitting, setSubmitting] = useState(false)
   const [socialProvider, setSocialProvider] = useState('')
 
@@ -189,14 +190,6 @@ export function LoginPage() {
           disabled={busy}
           onSelect={handleProviderLogin}
         />
-      </div>
-
-      <div className="mt-5 rounded-xl border border-dashed border-rule bg-paper px-3.5 py-2.5 text-xs text-muted">
-        <p className="font-bold text-ink">Demo account (simulated)</p>
-        <p className="mt-0.5">
-          Email: <code className="font-bold text-indigo-ink">{demoEmail}</code> · Password:{' '}
-          <code className="font-bold text-indigo-ink">Demo1234</code>
-        </p>
       </div>
     </AuthLayout>
   )

@@ -81,7 +81,7 @@ export function SignupPage() {
     <AuthLayout
       label="Create account"
       title="Start your desk."
-      description="Set up a local mock account to save, organize, and revisit your Steno drafts."
+      description="Create your Steno account to save, organize, and revisit your drafts."
       footer={
         <p className="text-center">
           Already have an account?{' '}
